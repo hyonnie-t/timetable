@@ -1,7 +1,7 @@
 // 할 일 엔진 — 화면·DB와 상관없는 순수 함수만 모았다 (테스트: tests/task-engine.test.mjs)
 //
 // 저장 위치는 users/{uid}/planner/ — 진도 데이터(v2)와 따로 둔다.
-//   tasks/{id}   할 일 한 건 (기다림 표시: wait = { state: 'waiting'|'blocked', who, since } — 없으면 «내 차례»)
+//   tasks/{id}   할 일 한 건 (기다림 표시: wait = { state: 'waiting'|'blocked'|'review', who, since } — 없으면 «내 차례»)
 //   rules/{id}   반복 규칙 (날짜가 되면 tasks 로 펼친다)
 //   settings     { todayCap, dayStart, dayEnd, reviewedOn }
 //   log/{id}     변경 이력
@@ -25,7 +25,12 @@ const MAX_DUETEXT = 20;
 const MAX_WHO = 30;
 
 // 기다림 — 내 손을 떠나 남의 답(결재·회신)을 기다리거나 막혀 있는 일. 보통 할 일(once)에만 붙는다
-export const WAIT_STATES = ['waiting', 'blocked'];
+// 'review'(📬 확인할 것, 2026-11-30): Claude나 다른 사람이 일을 끝냈고 이제 효니가 확인할 차례(학생 기록 등록 미리보기·Claude 초안).
+//   효니 손에 있는 일이지만 «내 차례»(직접 할 일)와 섞지 않으려고 따로 둔다. who 는 누가 끝냈나(예: Claude), since 는 넘겨받은 날.
+//   확인은 금방 끝나고 남이 그 뒤를 기다리므로, 날짜가 아직 안 된 일도 «오늘» 묶음 맨 위에 올린다(classify·taskDay).
+//   출처: 효니 말 2026-11-30 «세 묶음 다 넣어»(소울스트림 카드 상태 9개에서 빠진 «검토»)
+export const WAIT_STATES = ['waiting', 'blocked', 'review'];
+export const isReview = t => t?.status === 'open' && t.kind !== 'watch' && t.wait?.state === 'review';
 export const WAIT_LONG_DAYS = 3;   // 이 날수를 넘기면 «오래 기다림»으로 진하게 보인다 (아침 브리핑도 같은 기준)
 
 export function isTimeStr(s) { return typeof s === 'string' && TIME_RE.test(s); }
@@ -124,7 +129,7 @@ export function normalizeTask(raw, { now = '' } = {}) {
   return t;
 }
 
-// 기다림 상태: 'mine'(내 차례) | 'waiting'(남 기다림) | 'blocked'(막힘). 지켜보기는 기다림이 없다
+// 기다림 상태: 'mine'(내 차례) | 'waiting'(남 기다림) | 'blocked'(막힘) | 'review'(확인할 것). 지켜보기는 기다림이 없다
 export function waitState(t) {
   return t?.kind !== 'watch' && WAIT_STATES.includes(t?.wait?.state) ? t.wait.state : 'mine';
 }
@@ -152,7 +157,7 @@ export function nextWait(prev, state, who, today) {
 
 // 기다림 거르기 칩 건수 — 열린 일만 센다. 지켜보기는 «전체»에만 들고 «내 차례»에는 넣지 않는다
 export function waitCounts(tasks) {
-  const out = { all: 0, mine: 0, waiting: 0, blocked: 0 };
+  const out = { all: 0, mine: 0, waiting: 0, blocked: 0, review: 0 };
   for (const t of tasks || []) {
     if (t.status !== 'open') continue;
     out.all++;
@@ -172,8 +177,9 @@ export function matchesWait(t, filter) {
 
 // 기다림 작은 표시 — 목록 밖 화면(작은 창·위젯·달력·마감 지남 정리)이 목록과 같은 말을 쓰게 한 곳에서 만든다.
 // 열린 일이 아니거나 «내 차례»면 null. text 는 «⏳ 부장님 결재 · 4일째» 같은 한 줄(툴팁·읽어 주기용)
-export const WAIT_ICONS = { waiting: '⏳', blocked: '🚧' };
-export const WAIT_NAMES = { waiting: '남 기다림', blocked: '막힘' };
+// 📬: 👀 는 history26 대시보드의 «지켜볼 일» 묶음 머리라 겹치지 않게 다른 그림을 쓴다
+export const WAIT_ICONS = { waiting: '⏳', blocked: '🚧', review: '📬' };
+export const WAIT_NAMES = { waiting: '남 기다림', blocked: '막힘', review: '확인할 것' };
 export function waitMark(t, today) {
   const state = t?.status === 'open' ? waitState(t) : 'mine';
   if (state === 'mine') return null;
@@ -482,11 +488,16 @@ export function classify(tasks, today) {
     if (isDailyDue(t, today)) { out.today.push(t); continue; }   // 매일 하는 일: 마감 전이고 오늘 몫이 남았으면 오늘
     if (t.today === today || t.slot?.date === today || t.due === today) { out.today.push(t); continue; }
     const when = t.slot?.date || t.due || null;
-    if ((t.due && t.due < today) || (t.slot && t.slot.date < today) || (t.today && t.today < today)) { out.overdue.push(t); continue; }
+    const past = (t.due && t.due < today) || (t.slot && t.slot.date < today) || (t.today && t.today < today);
+    if (!past && isReview(t)) { out.today.push(t); continue; }   // 📬 확인할 것: 날짜가 아직이거나 없어도 오늘 (지났으면 아래 ⚠ 마감 지남)
+    if (past) { out.overdue.push(t); continue; }
     if (!when) { out.undated.push(t); continue; }
     if (when <= weekEnd) out.week.push(t); else out.later.push(t);
   }
-  for (const k of ['today', 'overdue', 'week', 'later']) out[k].sort(byDue_);
+  // 오늘·마감 지남 묶음은 📬 확인할 것을 맨 위로 (확인은 금방 끝나고 그 뒤를 남이 기다린다). 나머지 순서는 그대로
+  const reviewFirst = (a, b) => (isReview(b) ? 1 : 0) - (isReview(a) ? 1 : 0) || byDue_(a, b);
+  for (const k of ['today', 'overdue']) out[k].sort(reviewFirst);
+  for (const k of ['week', 'later']) out[k].sort(byDue_);
   for (const k of ['watch', 'undated']) out[k].sort(byOrder_);
   out.done.sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
   return out;
@@ -498,7 +509,8 @@ export function classify(tasks, today) {
 export function todayItems(tasks, today) {
   return classify(tasks, today).today
     .filter(t => !(isDailyTask(t) && t.dailyDone === today))
-    .sort((a, b) => (a.slot?.date === today ? a.slot.start : '99:99').localeCompare(b.slot?.date === today ? b.slot.start : '99:99'))
+    // 📬 확인할 것은 목록·위젯처럼 맨 위, 그다음 칸 시각 순 (2026-11-30 검토)
+    .sort((a, b) => (isReview(b) ? 1 : 0) - (isReview(a) ? 1 : 0) || (a.slot?.date === today ? a.slot.start : '99:99').localeCompare(b.slot?.date === today ? b.slot.start : '99:99'))
     .map(t => ({ id: t.id, title: t.title, area: t.area, start: t.slot?.date === today ? t.slot.start : '', daily: isDailyTask(t), wait: waitMark(t, today) }));
 }
 
@@ -555,6 +567,7 @@ export function taskDay(t, today) {
   // (어제 오늘 표시를 해 두고 마감은 다음 주인 일이 다음 주 칸으로 숨지 않게, 2026-11-17 검토)
   const past = [t.due, t.slot?.date, t.today].filter(d => d && d < today).sort();
   if (past.length) return past[past.length - 1];
+  if (isReview(t)) return today;   // 📬 확인할 것은 classify 처럼 오늘 칸 (2026-11-30)
   return t.slot?.date || t.due || t.today || null;
 }
 
@@ -581,7 +594,7 @@ export function weekBoard(tasks, today, weekStart = weekStartOf(today)) {
       continue;
     }
     row.openN++;
-    if (waitState(t) === 'mine') row.mineN++;
+    if (waitState(t) === 'mine' || waitState(t) === 'review') row.mineN++;   // 📬 확인할 것도 효니 손에 있는 일 — 오래 두면 «손 안 댄 영역»
     const daily = isDailyTask(t);
     if (daily && isDateStr(t.dailyDone)) record(row, t.dailyDone);
     const day = taskDay(t, today);

@@ -70,7 +70,8 @@ function matchesSearch(t, words) {
 }
 
 // 기다림 거르기 칩 — [값, 이름]. 값 '' 은 전체
-const WAIT_FILTERS = [['', '전체'], ['mine', '내 차례'], ['waiting', '⏳ 남 기다림'], ['blocked', '🚧 막힘']];
+// 📬 확인할 것(2026-11-30)은 «내 차례» 바로 뒤 — 효니 손에 있지만 직접 할 일과 섞지 않는다
+const WAIT_FILTERS = [['', '전체'], ['mine', '내 차례'], ['review', '📬 확인할 것'], ['waiting', '⏳ 남 기다림'], ['blocked', '🚧 막힘']];
 const WAIT_ICON = T.WAIT_ICONS;
 const WAIT_NAME = T.WAIT_NAMES;
 // 목록 줄·마감 지남 정리 창이 같이 쓰는 기다림 표시 «⏳ 부장님 결재 · 4일째» (3일 넘으면 진하게). 내 차례·끝낸 일은 빈 글
@@ -94,6 +95,8 @@ function demoSeed(today) {
       // 오늘·마감 지남인 기다림 — 작은 창·위젯·달력·마감 지남 정리 창의 ⏳/🚧 표시 확인용 (2026-11-15)
       d13: mk('방과후 강사 계약서', '학교', { due: today, wait: { state: 'waiting', who: '강사 서명', since: d(-1) } }),
       d14: mk('동아리 물품 구입', '학교', { due: d(-2), wait: { state: 'blocked', who: '예산 미배정', since: d(-5) } }),
+      // 📬 확인할 것 — 날짜 없어도 오늘 맨 위 (2026-11-30)
+      d17: mk('3-7 세특 등록 미리보기 확인', '수업', { wait: { state: 'review', who: 'Claude', since: d(-1) } }),
       d2: mk('학생회 안건 정리', '학생회', { today }),
       d3: mk('ESG 경영 녹화 강의 듣기', '대학원', { due: today }),
       d4: mk('도서관 서평 쓰기 대회 제출', '독서', { due: d(9), link: 'https://example.com' }),
@@ -126,7 +129,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
   let loadError = '';
   let unsub = null;
   let filterArea = store_('plannerArea') || '';
-  let filterWait = WAIT_FILTERS.some(([k]) => k === store_('plannerWait')) ? store_('plannerWait') : '';   // '' | mine | waiting | blocked
+  let filterWait = WAIT_FILTERS.some(([k]) => k === store_('plannerWait')) ? store_('plannerWait') : '';   // '' | mine | review | waiting | blocked
   let waitAnim = false;          // 기다림 칩을 바꾼 직후 한 번만 목록을 살짝 띄워 보인다
   let addArea = store_('plannerAddArea') || '수업';
   let undo = null;               // { id, timer }
@@ -496,7 +499,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
           <span class="pl-title">${esc(t.title)}</span>
           ${note ? `<span class="pl-note">${esc(note)}</span>` : ''}
           <span class="pl-meta">
-            ${waitBadge}${ws !== 'mine' ? `<button type="button" class="pl-got" data-act="wait-clear" title="답을 받았거나 풀렸어요 — 다시 «내 차례»로">✓ ${ws === 'blocked' ? '풀림' : '받았음'}</button>` : ''}
+            ${waitBadge}${ws !== 'mine' ? `<button type="button" class="pl-got" data-act="wait-clear" title="${ws === 'review' ? '확인해 보니 더 할 게 있어요 — 다시 «내 차례»로 (다 됐으면 동그라미로 완료)' : '답을 받았거나 풀렸어요 — 다시 «내 차례»로'}">${ws === 'review' ? '↩ 더 할래요' : `✓ ${ws === 'blocked' ? '풀림' : '받았음'}`}</button>` : ''}
             <span class="pl-area pl-a-${esc(t.area)}">${esc(t.area)}</span>
             ${label ? `<span class="pl-due${over ? ' pl-due-over' : ''}${label === '오늘' ? ' pl-due-today' : ''}${t.dueText && !t.slot ? ' pl-due-fuzzy' : ''}">${t.dueText && !t.slot ? '<lucian-clock size="14" tone="line"></lucian-clock> ' : ''}${esc(label)}</span>` : ''}
             ${t.ruleId ? '<span class="pl-tag">반복</span>' : ''}
@@ -535,11 +538,14 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     root().querySelector('#pl-date').textContent = `${fmtMD(today).replace('(', ' · ').replace(')', '요일')}`;
     const extraN = T.extraFor(all, today).length;
     const chosenIds = new Set(T.chosenFor(all, today).map(t => t.id));
-    const autoN = T.classify(all, today).today.filter(t => !chosenIds.has(t.id) && t.extra !== today).length;   // 마감이 오늘이라 저절로 들어온 일
+    const autoAll = T.classify(all, today).today.filter(t => !chosenIds.has(t.id) && t.extra !== today);
+    const reviewN = autoAll.filter(t => t.due !== today && T.isReview(t)).length;   // 📬 확인할 것이라 저절로 올라온 일 (상한에 안 셈, 2026-11-30)
+    const autoN = autoAll.length - reviewN;   // 마감이 오늘이라 저절로 들어온 일
     root().querySelector('#pl-counter').innerHTML =
       `<span class="pl-count${chosen >= cap ? ' full' : ''}">오늘 ${chosen}/${cap}</span>`
       + (extraN ? ` <span class="pl-count extra" title="상한을 넘겨 이번만 넣은 일">초과 +${extraN}</span>` : '')
       + (autoN ? ` <span class="pl-count auto" title="마감이 오늘이라 자동으로 들어온 일 (상한에 안 세요)">마감 오늘 ${autoN}</span>` : '')
+      + (reviewN ? ` <span class="pl-count auto" title="남이 끝내서 확인할 차례라 자동으로 맨 위에 올라온 일 (상한에 안 세요)">📬 확인 ${reviewN}</span>` : '')
       + (c.overdue.length ? ` <span class="pl-count over"><lucian-flag size="14" tone="line"></lucian-flag> 마감 지남 ${T.classify(all, today).overdue.length}</span>` : '');
 
     // 영역 필터 (건수는 필터와 상관없이 열린 할 일 기준)
@@ -551,9 +557,9 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
         .join('');
     // 기다림 칩 (건수는 고른 영역 안의 열린 일 기준 — 지켜보기는 «전체»에만 센다)
     const wc = T.waitCounts(inArea);
-    const wn = { '': wc.all, mine: wc.mine, waiting: wc.waiting, blocked: wc.blocked };
+    const wn = { '': wc.all, mine: wc.mine, review: wc.review, waiting: wc.waiting, blocked: wc.blocked };
     // 3일 넘은 일은 그 상태의 칩에만 작은 수로 단다 (막힘만 오래됐는데 «남 기다림»에 뜨지 않게)
-    const longOf = k => (k === 'waiting' || k === 'blocked') ? inArea.filter(t => t.status === 'open' && T.waitState(t) === k && T.isWaitLong(t, today)).length : 0;
+    const longOf = k => T.WAIT_STATES.includes(k) ? inArea.filter(t => t.status === 'open' && T.waitState(t) === k && T.isWaitLong(t, today)).length : 0;
     root().querySelector('#pl-wait-filter').innerHTML = WAIT_FILTERS
       .map(([k, name]) => {
         const longN = longOf(k);
@@ -578,7 +584,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       return;
     }
 
-    const inboxItems = filterWait === 'waiting' || filterWait === 'blocked' ? [] : T.listInbox(store);   // 새 후보는 «기다림»과 상관없다
+    const inboxItems = T.WAIT_STATES.includes(filterWait) ? [] : T.listInbox(store);   // 새 후보는 «기다림»과 상관없다
     let html = inboxItems.length ? `<section class="pl-sec pl-sec-inbox">
         <h3 class="pl-sec-title">쿨메신저 후보 <span class="pl-sec-n">${inboxItems.length}</span><small>담으면 할 일에 들어가요</small></h3>
         <ul class="pl-ul">${inboxItems.map(i => `<li class="pl-inbox-row" data-inbox="${esc(i.id)}">
@@ -593,9 +599,10 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       const items = c[key];
       if (!items.length && (key !== 'today' || filterWait)) continue;   // 기다림으로 거를 때는 빈 «오늘» 안내도 숨긴다
       // 오늘 묶음에는 마감이 오늘이라 저절로 들어온 일도 있어서, 위 "오늘 N/5"(내가 고른 것)와 건수가 다를 수 있다
-      const forced = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today).length : 0;
+      const forced = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today && !(T.isReview(t) && t.due !== today)).length : 0;   // 📬 확인할 것으로 올라온 일은 «마감 오늘»이 아니다 (2026-11-30)
+      const reviewed = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today && t.due !== today && T.isReview(t)).length : 0;
       const extras = key === 'today' ? items.filter(t => t.extra === today).length : 0;
-      const sub = [forced ? `마감이 오늘인 ${forced}건 포함` : '', extras ? `이번만 초과 ${extras}건 포함` : ''].filter(Boolean).join(' · ') || sub0;
+      const sub = [reviewed ? `📬 확인할 것 ${reviewed}건 포함` : '', forced ? `마감이 오늘인 ${forced}건 포함` : '', extras ? `이번만 초과 ${extras}건 포함` : ''].filter(Boolean).join(' · ') || sub0;
       html += `<section class="pl-sec pl-sec-${key}">
         <h3 class="pl-sec-title">${name} <span class="pl-sec-n">${items.length}</span>${sub ? `<small>${sub}</small>` : ''}</h3>
         ${items.length
@@ -1007,8 +1014,9 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
             <option value="">내 차례</option>
             <option value="waiting"${T.waitState(t) === 'waiting' ? ' selected' : ''}>⏳ 남 기다림</option>
             <option value="blocked"${T.waitState(t) === 'blocked' ? ' selected' : ''}>🚧 막힘</option>
+            <option value="review"${T.waitState(t) === 'review' ? ' selected' : ''}>📬 확인할 것 (남이 끝냄)</option>
           </select></label>
-          <label class="pl-f">누구를·무엇을<input id="pl-e-who" type="text" maxlength="30" placeholder="예: 부장님 결재, 교육청 회신" value="${esc(t.wait?.who || '')}"${T.waitState(t) === 'mine' ? ' disabled' : ''}></label>
+          <label class="pl-f">누구를·무엇을<input id="pl-e-who" type="text" maxlength="30" placeholder="예: 부장님 결재, Claude 초안" value="${esc(t.wait?.who || '')}"${T.waitState(t) === 'mine' ? ' disabled' : ''}></label>
         </div>
         ${t.status === 'open' && T.waitState(t) !== 'mine' && t.wait?.since ? `<div class="pl-hint pl-e-since">${esc(fmtMD(t.wait.since))}부터 ${WAIT_NAME[T.waitState(t)]} · 상태를 바꾸면 오늘부터 다시 세요</div>` : ''}
         <div class="pl-f-row pl-f-row2">
