@@ -73,3 +73,16 @@ test('이번 주 화면: 확인할 것도 효니 손에 있는 일이라 오래 
   const b2 = T.weekBoard([mk('w1', { wait: { state: 'waiting' } })], TODAY);
   assert.equal(b2.rows.find(r => r.area === '학교').stale, false);
 });
+
+test('작은 창도 확인할 것이 칸 있는 일보다 위, 미루기·칸 놓기를 해도 확인할 차례인 동안은 오늘 (2026-11-30 검토)', () => {
+  const a = mk('a', { slot: { date: TODAY, start: '09:00', min: 30 } });
+  const rv = mk('rv', { wait: R });
+  assert.deepEqual(T.todayItems([a, rv], TODAY).map(t => t.id), ['rv', 'a']);
+  assert.deepEqual(T.widgetTodoItems([a, rv], TODAY).map(t => t.id), ['rv', 'a']);
+  const late = mk('late', { due: '2026-11-27', wait: R });
+  const p = T.planReviewAction(late, 'postpone', { today: TODAY, date: '2026-12-04', now: 'n' });
+  const moved = { ...late, due: p['tasks/late/due'] };
+  assert.equal(moved.due, '2026-12-04');
+  assert.deepEqual(T.classify([moved], TODAY).today.map(t => t.id), ['late']);
+  assert.equal(T.classify([moved], TODAY).overdue.length, 0);
+});

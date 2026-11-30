@@ -96,7 +96,7 @@ function demoSeed(today) {
       d13: mk('방과후 강사 계약서', '학교', { due: today, wait: { state: 'waiting', who: '강사 서명', since: d(-1) } }),
       d14: mk('동아리 물품 구입', '학교', { due: d(-2), wait: { state: 'blocked', who: '예산 미배정', since: d(-5) } }),
       // 📬 확인할 것 — 날짜 없어도 오늘 맨 위 (2026-11-30)
-      d15: mk('3-7 세특 등록 미리보기 확인', '수업', { wait: { state: 'review', who: 'Claude', since: d(-1) } }),
+      d17: mk('3-7 세특 등록 미리보기 확인', '수업', { wait: { state: 'review', who: 'Claude', since: d(-1) } }),
       d2: mk('학생회 안건 정리', '학생회', { today }),
       d3: mk('ESG 경영 녹화 강의 듣기', '대학원', { due: today }),
       d4: mk('도서관 서평 쓰기 대회 제출', '독서', { due: d(9), link: 'https://example.com' }),
@@ -599,9 +599,10 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       const items = c[key];
       if (!items.length && (key !== 'today' || filterWait)) continue;   // 기다림으로 거를 때는 빈 «오늘» 안내도 숨긴다
       // 오늘 묶음에는 마감이 오늘이라 저절로 들어온 일도 있어서, 위 "오늘 N/5"(내가 고른 것)와 건수가 다를 수 있다
-      const forced = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today).length : 0;
+      const forced = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today && !(T.isReview(t) && t.due !== today)).length : 0;   // 📬 확인할 것으로 올라온 일은 «마감 오늘»이 아니다 (2026-11-30)
+      const reviewed = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today && t.due !== today && T.isReview(t)).length : 0;
       const extras = key === 'today' ? items.filter(t => t.extra === today).length : 0;
-      const sub = [forced ? `마감이 오늘인 ${forced}건 포함` : '', extras ? `이번만 초과 ${extras}건 포함` : ''].filter(Boolean).join(' · ') || sub0;
+      const sub = [reviewed ? `📬 확인할 것 ${reviewed}건 포함` : '', forced ? `마감이 오늘인 ${forced}건 포함` : '', extras ? `이번만 초과 ${extras}건 포함` : ''].filter(Boolean).join(' · ') || sub0;
       html += `<section class="pl-sec pl-sec-${key}">
         <h3 class="pl-sec-title">${name} <span class="pl-sec-n">${items.length}</span>${sub ? `<small>${sub}</small>` : ''}</h3>
         ${items.length

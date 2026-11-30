@@ -509,7 +509,8 @@ export function classify(tasks, today) {
 export function todayItems(tasks, today) {
   return classify(tasks, today).today
     .filter(t => !(isDailyTask(t) && t.dailyDone === today))
-    .sort((a, b) => (a.slot?.date === today ? a.slot.start : '99:99').localeCompare(b.slot?.date === today ? b.slot.start : '99:99'))
+    // 📬 확인할 것은 목록·위젯처럼 맨 위, 그다음 칸 시각 순 (2026-11-30 검토)
+    .sort((a, b) => (isReview(b) ? 1 : 0) - (isReview(a) ? 1 : 0) || (a.slot?.date === today ? a.slot.start : '99:99').localeCompare(b.slot?.date === today ? b.slot.start : '99:99'))
     .map(t => ({ id: t.id, title: t.title, area: t.area, start: t.slot?.date === today ? t.slot.start : '', daily: isDailyTask(t), wait: waitMark(t, today) }));
 }
 
