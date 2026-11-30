@@ -37,7 +37,7 @@ test('날수와 3일 넘음', () => {
 test('칩 건수와 거르기', () => {
   const list = [base, { ...base, id: 'b', wait: { state: 'waiting' } }, { ...base, id: 'c', wait: { state: 'blocked' } },
     { ...base, id: 'd', kind: 'watch' }, { ...base, id: 'e', status: 'done', wait: { state: 'waiting' } }];
-  assert.deepEqual(T.waitCounts(list), { all: 4, mine: 1, waiting: 1, blocked: 1 });
+  assert.deepEqual(T.waitCounts(list), { all: 4, mine: 1, waiting: 1, blocked: 1, review: 0 });
   assert.equal(list.filter(t => T.matchesWait(t, 'mine')).length, 1);
   assert.equal(list.filter(t => T.matchesWait(t, 'waiting')).length, 1);   // 끝낸 일은 거를 때 빠진다 (2026-11-15 바뀜 — 전에는 끝낸 일 묶음에 섞였다)
 });

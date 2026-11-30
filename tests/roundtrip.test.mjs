@@ -35,7 +35,7 @@ function randomTask(r, id) {
     if (r() < 0.4) t.slot = { date: r() < 0.6 ? TODAY : day(2), start: pick(['09:00', '13:30', '16:00']), min: pick([30, 60, 90]) };
     if (r() < 0.3) t.extra = t.slot?.date || t.today || undefined;
     if (r() < 0.3) t.daily = true;
-    if (r() < 0.4) t.wait = { state: pick(['waiting', 'blocked']), who: pick(['', '부장님']), since: day(-2) };
+    if (r() < 0.4) t.wait = { state: pick(['waiting', 'blocked', 'review']), who: pick(['', '부장님']), since: day(-2) };
   }
   if (r() < 0.3) t.note = '메모';
   return { id, ...T.normalizeTask(t, { now: 'n0' }) };
@@ -184,4 +184,21 @@ test('미루기는 이번만 초과를 비운다, 지켜보기로 바꾸면 칸�
   assert.equal(moved['tasks/tF002/extra'], null);
   const same1 = T.planSetSlot({ ...s, today: null }, { date: TODAY, start: '10:00', min: 30 }, { now: 'n' });
   assert.equal('tasks/tF002/extra' in same1, false);
+});
+
+test('📬 확인할 것: 넘겨받기 → 되돌리기, «↩ 더 할래요» → 되돌리기, 완료 → 되돌리기 = 처음 (2026-11-30)', () => {
+  const t = { id: 'tR001', ...T.normalizeTask({ title: '세특 등록 미리보기 확인', area: '수업', due: '2026-11-20' }, { now: 'n0' }) };
+  const p0 = plannerOf(t);
+  // 내 차례 → 확인할 것 (Claude 가 review 명령으로 넘기는 것과 같은 칸) → 되돌리기
+  const p1 = apply(p0, T.planSetWait(get(p0, 'tR001'), 'review', { who: 'Claude', today: TODAY, now: 'n1' }));
+  assert.equal(T.waitState(get(p1, 'tR001')), 'review');
+  same(apply(p1, T.planRestoreWait(get(p1, 'tR001'), t.wait, { now: 'n2' })), p0);
+  // 확인할 것 → «↩ 더 할래요»(내 차례) → 되돌리기 = 확인할 것 그대로(since 지킴)
+  const p2 = apply(p1, T.planSetWait(get(p1, 'tR001'), null, { today: TODAY, now: 'n2' }));
+  assert.equal(T.waitState(get(p2, 'tR001')), 'mine');
+  same(apply(p2, T.planRestoreWait(get(p2, 'tR001'), get(p1, 'tR001').wait, { now: 'n3' })), p1);
+  // 확인하고 완료 → 완료 되돌리기 = 확인할 것 그대로
+  const p3 = apply(p1, T.planComplete(get(p1, 'tR001'), { now: '2026-11-16 10:00:00' }));
+  assert.equal(get(p3, 'tR001').status, 'done');
+  same(apply(p3, T.planUndoComplete(get(p3, 'tR001'), { now: 'n4' })), p1);
 });

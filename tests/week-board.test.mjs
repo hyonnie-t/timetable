@@ -126,6 +126,7 @@ test('weekBoard: 임의 조합 — over 칸 + 밀림 = 목록 «마감 지남»,
     const daily = rnd(5) === 0;
     const t = mk(`x${n++}`, { due, today: td, slot: sd ? { date: sd, start: '10:00', min: 30 } : null, daily });
     if (daily && rnd(2)) t.dailyDone = dates[1 + rnd(4)];
+    if (rnd(4) === 0) t.wait = { state: 'review', who: 'Claude', since: MON };   // 📬 확인할 것 — 날짜가 아직이면 오늘 칸 (2026-11-30)
     ts.push(t);
   }
   const c = T.classify(ts, TODAY);
