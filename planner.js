@@ -592,12 +592,16 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
 
     const today = todayStr();
     const all = tasks();
-    // 고른 것 중 사라진 일(다른 기기에서 지움 등)은 빼고, 아래 고정 줄을 맞춘다
-    for (const id of [...picked]) if (!all.some(t => t.id === id)) picked.delete(id);
     secIds = {};
     const pickAll = key => selecting && secIds[key]?.length
       ? `<button type="button" class="pl-sec-pickall" data-act="pick-sec" data-sec="${key}">${secIds[key].every(id => picked.has(id)) ? '모두 풀기' : '모두 고르기'}</button>` : '';
-    renderSelectBar();
+    // 고른 것 중 지금 화면에 안 보이는 일(거르기·검색으로 숨음, 다른 기기에서 지움, 접은 «끝낸 일»)은 빼고 아래 고정 줄을 맞춘다 —
+    // 안 보이는 일까지 한꺼번에 지워지지 않게 (검토 2026-12-04)
+    const syncPicked = () => {
+      const vis = new Set(Object.values(secIds).flat());
+      for (const id of [...picked]) if (!vis.has(id)) picked.delete(id);
+      renderSelectBar();
+    };
     const inArea = filterArea ? all.filter(t => t.area === filterArea) : all;
     const visible = filterWait ? inArea.filter(t => T.matchesWait(t, filterWait)) : inArea;
     const c = T.classify(visible, today);
@@ -655,6 +659,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
             <ul class="pl-ul">${hits.map(t => rowHtml(t, today, 'search')).join('')}</ul>
           </section>`
         : `<div class="pl-empty">“${esc(searchQ.trim())}”에 맞는 할 일이 없어요${filterArea ? ` (${esc(filterArea)} 영역)` : ''}</div>`;
+      syncPicked();
       return;
     }
 
@@ -695,7 +700,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     }
     const closed = [...c.done.slice(0, 10), ...c.archived.slice(0, 5)];
     if (closed.length) {
-      secIds.closed = closed.map(t => t.id);
+      if (showClosed) secIds.closed = closed.map(t => t.id);
       html += `<section class="pl-sec pl-sec-closed">
         <button class="pl-closed-toggle" data-act="toggle-closed">${showClosed ? '▾' : '▸'} 끝낸 일·보관 <span class="pl-sec-n">${c.done.length + c.archived.length}</span></button>
         ${showClosed ? pickAll('closed') : ''}
@@ -704,6 +709,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     }
     if (!visible.length) html = html.slice(0, inboxLen) + `<div class="pl-empty pl-empty-art"><img src="images/planner_empty.webp" alt="" width="140" height="140"><div>${!all.length ? '할 일이 없어요. 위에서 추가해 보세요' : filterWait && inArea.length ? `«${esc(WAIT_FILTERS.find(([k]) => k === filterWait)[1])}»인 할 일이 없어요` : '이 영역에는 할 일이 없어요'}</div></div>`;
     lists.innerHTML = html;
+    syncPicked();
   }
 
   function setSearch(q) {
@@ -784,6 +790,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
   function setView(v) {
     const was = view;
     view = v;
+    if (view !== 'list' && selecting) setSelecting(false);   // 고르기는 목록 보기에서만
     store_('plannerView', view);
     root().querySelector('.pl-shell').dataset.view = view;
     root().querySelectorAll('[data-act=view]').forEach(b => b.classList.toggle('on', b.dataset.v === view));
@@ -826,7 +833,11 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     else if (act === 'more') { expanded.add(btn.dataset.sec); renderLists(); }
     else if (act === 'rules') openRules();
     else if (act === 'select-toggle') { hideUndo(); setSelecting(!selecting); }
-    else if (act === 'pick-dups') { setSelecting(true, (btn.dataset.ids || '').split(' ').filter(Boolean)); toast('겹친 수업 준비를 골라 두었어요 · 확인하고 «지우기»'); }
+    else if (act === 'pick-dups') {
+      // 거르기·검색에 숨은 겹친 건도 다 보이게 풀고 고른다
+      filterArea = ''; store_('plannerArea', ''); filterWait = ''; store_('plannerWait', '');
+      if (searchQ) { searchQ = ''; const si = root().querySelector('#pl-search'); if (si) si.value = ''; }
+      setSelecting(true, (btn.dataset.ids || '').split(' ').filter(Boolean)); toast('겹친 수업 준비를 골라 두었어요 · 확인하고 «지우기»'); }
     else if (act === 'pick-sec') {
       const ids = secIds[btn.dataset.sec] || [];
       const all = ids.length && ids.every(id => picked.has(id));

@@ -941,19 +941,24 @@ export function planPrepSync(planner, data, today, { horizonDays = 7, now } = {}
         firsts.get(step).push(v);
       }
     }
-    for (const [step, list] of firsts) {
-      list.sort((a, b) => a.date.localeCompare(b.date) || a.p - b.p);
+    for (const [step, all] of firsts) {
+      // 반마다 그 차시 주제 — 같은 학년에서 진도표가 다른 반(복습·글쓰기 차시인 반)은 빼고, 남은 반 중 가장 먼저 가르치는 반 기준
+      const topicOf = v => String(data.curriculum[v.key][step]).trim();
+      const list = all.filter(v => !PREP_EXCLUDE.test(topicOf(v)))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.p - b.p);
+      if (!list.length) continue;
       const first = list[0];
-      const topic = String(data.curriculum[first.key][step]).trim();
-      if (PREP_EXCLUDE.test(topic)) continue;
+      const topic = topicOf(first);
       if (first.date <= today) continue;
       const due = prevSchoolDay_(first.date) < today ? today : prevSchoolDay_(first.date);
       const id = prepTaskId(g.id, step);
       const sameIds = g.legacyIds.map(gid => prepTaskId(gid, step));
-      if (sameIds.some(x => planner?.prepSkip?.[x])) continue;
-      const note = `첫 수업 ${dateLabel_(first.date)} ${first.p}교시 ${clsOf(first.key)}\n` +
-        list.slice(1).map(v => `· ${clsOf(v.key)} ${dateLabel_(v.date)} ${v.p}교시`).join('\n');
       const haveId = sameIds.find(x => planner?.tasks?.[x]);
+      // 지운 기록이 있어도 남은 건이 있으면 그 건은 계속 마감을 따라간다 (겹친 것 하나만 지운 경우)
+      if (!haveId && sameIds.some(x => planner?.prepSkip?.[x])) continue;
+      // 주제가 다른 반은 그 반 주제를 붙여 보인다 (한 차시에 한 건이라 제목에는 첫 반 주제만)
+      const note = `첫 수업 ${dateLabel_(first.date)} ${first.p}교시 ${clsOf(first.key)}\n` +
+        list.slice(1).map(v => `· ${clsOf(v.key)} ${dateLabel_(v.date)} ${v.p}교시${topicOf(v) !== topic ? ` — ${topicOf(v)}` : ''}`).join('\n');
       if (!haveId) {
         if (first.date > limit) continue;   // 아직 먼 수업은 7일 안으로 들어올 때 만든다
         patch[`tasks/${id}`] = normalizeTask({

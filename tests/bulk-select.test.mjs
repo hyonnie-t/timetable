@@ -72,6 +72,30 @@ describe('수업 준비 중복 막기', () => {
     assert.equal(moved[`tasks/${oldId}/due`], '2026-10-30');
   });
 
+  test('먼저 가르치는 반이 복습 차시여도 다른 반 진짜 주제로 만든다, 주제가 다른 반은 메모에 붙인다', () => {
+    const d = prepData();
+    d.curriculum['201 A_역사A'][13] = '복습';
+    let t = Object.values(T.planPrepSync({}, d, TODAY, { now: NOW, horizonDays: 30 }))[0];
+    assert.equal(t.title, '수업 준비 · 역사A 13차시 나폴레옹');
+    assert.match(t.note, /첫 수업 11\/3\(화\) 2교시 202 A/);
+    const d2 = prepData();
+    d2.curriculum['202 A_역사A'][13] = '수능던전(4)';
+    t = Object.values(T.planPrepSync({}, d2, TODAY, { now: NOW }))[0];
+    assert.equal(t.title, '수업 준비 · 역사A 13차시 나폴레옹');
+    assert.match(t.note, /202 A 11\/3\(화\) 2교시 — 수능던전\(4\)/);
+  });
+
+  test('겹친 것 하나를 지워도 남은 건은 계속 마감을 따라간다', () => {
+    const d = prepData();
+    const g = T.prepGroups(d)[0];
+    const a = T.prepTaskId(g.id, 13), b = T.prepTaskId(g.legacyIds[1], 13);
+    const made = T.planPrepSync({}, d, TODAY, { now: NOW })[`tasks/${a}`];
+    d.calendar = { '2026-10-26': { all: { type: 'event', label: '행사' } } };
+    const moved = T.planPrepSync({ tasks: { [a]: made }, prepSkip: { [b]: true } }, d, TODAY, { now: NOW });
+    assert.equal(moved[`tasks/${a}/due`], '2026-10-30');
+    assert.deepEqual(T.planPrepSync({ tasks: {}, prepSkip: { [b]: true } }, d, TODAY, { now: NOW }), {});   // 다 지웠으면 안 만듦
+  });
+
   test('prepDuplicates: 손대지 않은 중복만 고르고, 손댄 건·끝낸 건은 남긴다', () => {
     const d = prepData();
     const g = T.prepGroups(d)[0];
