@@ -112,6 +112,14 @@ This codebase is yours: what it's for and how it's built are your call, and you'
 - 시험: `tests/task-review.test.mjs`, 왕복 `tests/roundtrip.test.mjs`(넘겨받기·더 할래요·완료 각각 되돌리기, 무작위 300건에 review 섞음), `tests/week-board.test.mjs` 임의 조합.
 - 데모: `?demo=demo`의 «3-7 세특 등록 미리보기 확인»(날짜 없음 → 오늘 맨 위).
 
+### 여러 개 고르기 × 흐름 (2026-12-04, 새 저장 칸 없음 — 고른 것은 화면 상태라 저장하지 않음)
+할 일 탭 머리 «☑ 여러 개» → 줄을 누르면 고르기(네모), 묶음 제목 «모두 고르기/풀기», 아래 고정 줄 «N개 골랐어요 · ✓ 완료 · 보관 · 지우기 · 그만»(Esc도 그만). 출처: 효니 말 2026-12-04 «얘네 다 필요없는 거라서 한 번에 정리하고 싶은데 다중 선택 기능 있으면 좋겠구». 계산 `T.planBulk`(시험 `tests/bulk-select.test.mjs`), 화면 `planner.js` `pickRowHtml`·`renderSelectBar`·`setSelecting`·`runBulk`, 모양 `planner.css` `.pl-pick`·`.pl-selbar`·`.pl-dup-note`.
+- 저장: 한 건씩 쓰던 `planComplete`·`planArchive`·`planDeleteTask`를 모아 한 번에 씀 → 칸 줄이기(`slotWas`)·수업 준비 `prepSkip`·반복 날짜 건너뛰기가 한 건 때와 같음. 이미 끝낸 일 완료·보관한 일 보관은 건드리지 않음. 기록 `log/` a 값은 `bulk-done|bulk-archive|bulk-delete`(history26·브리핑은 `log/` a 값을 안 읽음).
+- 되돌리기: 바뀐 칸 전부를 바꾸기 전 값으로(지우기는 통째 되살림) — 되돌리기 줄 12초(`BULK_UNDO_MS`, 한 건은 6초 그대로). 왕복 시험 세 동작 모두.
+- 고르는 중: 완료 동그라미·오늘 별·시간 칸·끌기·순서 손잡이 숨김(줄 누름 = 고르기), «더 보기»로 접힌 줄도 다 펼침. 찾기·영역·기다림 거르기와 같이 씀(보이는 묶음 안에서 모두 고르기, 검색 결과에도 «모두 고르기»). 화면에 안 보이게 된 일(거르기·검색으로 숨음, 다른 기기에서 지움, «끝낸 일» 접음)은 고른 것에서 바로 빠짐 — 안 보이는 일이 같이 지워지지 않게(검토 2026-12-04, `syncPicked`). 이번 주·시간표 보기로 바꾸면 고르기 끝. 작은 창·위젯은 그대로.
+- 수업 준비 중복(같은 날): 예전에는 «주제 목록이 똑같은 반»끼리 묶어서 한 반 주제를 고치면 묶음이 갈라져 같은 차시가 두 번 생겼다. 이제 과목·학년으로 묶고 주제는 가장 먼저 가르치는 반 것(그 차시가 복습·글쓰기인 반은 빼고 고름, 주제가 다른 반은 메모 줄에 «— 그 반 주제»), 예전 id(반마다 해시 `legacyIds`)로 있거나 지운 건은 다시 안 만듦(남은 건이 하나라도 있으면 지운 기록이 있어도 그 건은 마감을 계속 따라감). 이미 겹쳐 생긴 건 `T.prepDuplicates`가 찾아 목록 맨 위 «같은 «수업 준비»가 반마다 겹쳐 생긴 게 N건 있어요 · 골라 보기»로 보여 주고(손대지 않은 열린 건만, 끝낸·손댄 건을 남김), 누르면 고른 채로 고르기 모드 → 효니가 «지우기».
+- 바깥: history26 대시보드는 `prepGroups` id 를 쓰지 않음(할 일 그대로 읽음). 엔진은 export 추가(`planBulk`·`BULK_ACTIONS`·`prepDuplicates`)와 `prepGroups` 결과에 `legacyIds` 추가만.
+
 ### 남은 메모
 - ~~일찍 끝내 줄어든 칸은 6초가 지나면 원래 길이로 안 돌아온다~~ → 2026-11-25 고침: `planComplete`가 칸을 줄일 때 원래 칸을 할 일 칸 `slotWas`(`{date,start,min,cut}`)에 남기고, `planUndoComplete`가 줄인 칸이 그대로(`date`·`start`·`min===cut`)일 때만 원래 길이로 돌린 뒤 `slotWas`를 지운다. 끝낸 뒤 칸을 옮기거나 고쳤으면 고친 칸을 따른다. 엔진만 바꿔 목록 «되돌리기»·고치기 창 «완료 취소»·이번 주 보기·history26 대시보드 ↺가 모두 같이 고쳐진다(왕복 시험 `tests/roundtrip.test.mjs`).
 - 새 학기 × 수업 준비 id 겹침, 반 이름 하드코드(`app.js` 반 목록·기말고사 묶음)는 2027-03 새 학기 전에 볼 일.

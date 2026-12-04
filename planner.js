@@ -15,6 +15,7 @@ import './icons/lucian/plus.js';
 const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
 const LOG_MAX = 80;
 const UNDO_MS = 6000;
+const BULK_UNDO_MS = 12000;   // 여러 개를 한 번에 바꾼 뒤에는 되돌리기 줄을 더 오래 둔다
 const SECTIONS = [
   ['fresh', '방금 추가', '오늘 적어 넣은 일 · 맨 위에 모아 둬요'],
   ['overdue', '⚠ 마감 지남', '오늘 결정해야 하는 일'],
@@ -139,6 +140,10 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
   let prepOn = '';
   let showClosed = false;
   const expanded = new Set();    // "더 보기"를 누른 묶음
+  // 여러 개 고르기 (2026-12-04, 효니 «한 번에 정리하고 싶은데 다중 선택 기능 있으면 좋겠구») — 화면 상태라 저장하지 않는다
+  let selecting = false;
+  const picked = new Set();
+  let secIds = {};               // 묶음 → 그 묶음 할 일 id (모두 고르기용, 그릴 때마다 새로)
 
   // 좁은 화면에서 목록/달력 중 보이는 쪽 (넓으면 둘 다 보인다). 'week' 는 «이번 주 한 화면»(영역×요일 칸) — 어느 폭에서나 혼자 보인다
   let view = ['cal', 'week'].includes(store_('plannerView')) ? store_('plannerView') : 'list';
@@ -204,6 +209,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
               <div><div class="pl-title-main">할 일</div><div class="pl-date" id="pl-date"></div></div>
               <div class="pl-head-r">
                 <div class="pl-counter" id="pl-counter"></div>
+                <button type="button" class="btn-secondary pl-rules-btn pl-select-btn" data-act="select-toggle" aria-pressed="false" title="여러 할 일을 골라 한 번에 완료·보관·지우기">☑ 여러 개</button>
                 <button type="button" class="btn-secondary pl-rules-btn" data-act="rules" title="매주·격주·매월 반복되는 할 일">🔁 반복</button>
                 ${portalUrl ? `<button type="button" class="btn-secondary pl-rules-btn pl-portal-btn" data-url="${esc(portalUrl)}" onclick="window.open(this.dataset.url, 'history26App')" title="history26 교사 대시보드 «📅 오늘» 탭 — 여기 할 일이 그대로 보이고 ✓도 눌러요">📘 포털</button>` : ''}
               </div>
@@ -225,6 +231,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
             <div class="pl-filter pl-wait-filter" id="pl-wait-filter" role="group" aria-label="내 차례·기다림으로 거르기"></div>
             <div class="pl-filter" id="pl-filter"></div>
             <div class="pl-lists" id="pl-lists"></div>
+            <div class="pl-selbar" id="pl-selbar" role="toolbar" aria-label="고른 할 일 한 번에" hidden></div>
           </div>
           <aside class="pl-cal" id="pl-cal" aria-label="시간표 달력"></aside>
           <section class="pl-week" id="pl-week" aria-label="이번 주 한 화면"></section>
@@ -475,7 +482,67 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
   }
 
   // ---------- 그리기 ----------
+  // 고르는 중의 줄 — 동그라미 대신 고르기 네모, 줄 어디를 눌러도 고르기/풀기 (완료·오늘·칸 단추는 숨김)
+  function pickRowHtml(t, today, section) {
+    const on = picked.has(t.id);
+    const label = dueLabel(t, today);
+    const note = (t.note || '').replace(/\s+/g, ' ').trim();
+    return `
+      <li class="pl-row pl-r-${esc(t.area)} pl-picking${on ? ' pl-picked' : ''}${section === 'overdue' ? ' pl-over' : ''}${t.status === 'done' ? ' pl-done' : ''}" data-id="${esc(t.id)}">
+        <button type="button" class="pl-pick" data-act="pick" aria-pressed="${on}" aria-label="${on ? '고름, 누르면 풀기' : '고르기'}"></button>
+        <div class="pl-main" data-act="pick" role="button" tabindex="0">
+          <span class="pl-title">${esc(t.title)}</span>
+          ${note ? `<span class="pl-note">${esc(note)}</span>` : ''}
+          <span class="pl-meta">
+            <span class="pl-area pl-a-${esc(t.area)}">${esc(t.area)}</span>
+            ${label ? `<span class="pl-due">${esc(label)}</span>` : ''}
+            ${t.status !== 'open' ? `<span class="pl-tag">${t.status === 'done' ? '끝냄' : '보관'}</span>` : ''}
+          </span>
+        </div>
+      </li>`;
+  }
+
+  // 아래 고정 줄: «N개 골랐어요 · 완료 · 보관 · 지우기 · 그만»
+  function renderSelectBar() {
+    const el = root();
+    const bar = el?.querySelector('#pl-selbar');
+    const btn = el?.querySelector('.pl-select-btn');
+    if (btn) { btn.classList.toggle('on', selecting); btn.setAttribute('aria-pressed', String(selecting)); btn.textContent = selecting ? '☑ 고르는 중' : '☑ 여러 개'; }
+    el?.querySelector('.pl-shell')?.classList.toggle('pl-selecting', selecting);
+    if (!bar) return;
+    bar.hidden = !selecting;
+    if (!selecting) { bar.innerHTML = ''; return; }
+    const n = picked.size;
+    bar.innerHTML = `
+      <span class="pl-selbar-n" aria-live="polite">${n ? `<b>${n}</b>개 골랐어요` : '할 일을 눌러 고르세요'}</span>
+      <button type="button" class="btn-secondary" data-act="bulk" data-op="done"${n ? '' : ' disabled'}>✓ 완료</button>
+      <button type="button" class="btn-secondary" data-act="bulk" data-op="archive"${n ? '' : ' disabled'}>보관</button>
+      <button type="button" class="btn-secondary pl-selbar-del" data-act="bulk" data-op="delete"${n ? '' : ' disabled'}>지우기</button>
+      <button type="button" class="pl-selbar-end" data-act="select-toggle">그만</button>`;
+  }
+
+  function setSelecting(on, ids = []) {
+    selecting = on;
+    picked.clear();
+    if (on) ids.forEach(id => picked.add(id));
+    renderLists();
+  }
+
+  function runBulk(op) {
+    const list = [...picked].map(byId).filter(Boolean);
+    let r;
+    try { r = T.planBulk(list, op, store, { now: nowStamp() }); } catch (e) { toast(e.message, true); return; }
+    if (!r.n) { toast(op === 'done' ? '고른 일이 이미 끝났어요' : '고른 일이 이미 보관돼 있어요'); return; }
+    const word = { done: '완료했어요', archive: '보관했어요', delete: '지웠어요' }[op];
+    run(() => r.patch, `bulk-${op}`).then(saved => {
+      if (!saved) return;   // 저장이 안 됐으면 고른 것을 그대로 두고 되돌리기 줄도 띄우지 않는다
+      setSelecting(false);
+      showUndo({ title: `할 일 ${r.n}개` }, { label: word, undo: () => r.undo, ms: BULK_UNDO_MS });
+    });
+  }
+
   function rowHtml(t, today, section) {
+    if (selecting) return pickRowHtml(t, today, section);
     const label = dueLabel(t, today);
     const pinned = t.today === today || t.slot?.date === today;
     const over = section === 'overdue';
@@ -525,6 +592,16 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
 
     const today = todayStr();
     const all = tasks();
+    secIds = {};
+    const pickAll = key => selecting && secIds[key]?.length
+      ? `<button type="button" class="pl-sec-pickall" data-act="pick-sec" data-sec="${key}">${secIds[key].every(id => picked.has(id)) ? '모두 풀기' : '모두 고르기'}</button>` : '';
+    // 고른 것 중 지금 화면에 안 보이는 일(거르기·검색으로 숨음, 다른 기기에서 지움, 접은 «끝낸 일»)은 빼고 아래 고정 줄을 맞춘다 —
+    // 안 보이는 일까지 한꺼번에 지워지지 않게 (검토 2026-12-04)
+    const syncPicked = () => {
+      const vis = new Set(Object.values(secIds).flat());
+      for (const id of [...picked]) if (!vis.has(id)) picked.delete(id);
+      renderSelectBar();
+    };
     const inArea = filterArea ? all.filter(t => t.area === filterArea) : all;
     const visible = filterWait ? inArea.filter(t => T.matchesWait(t, filterWait)) : inArea;
     const c = T.classify(visible, today);
@@ -575,12 +652,14 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       const rank = { open: 0, done: 1, archived: 2 };
       const hits = visible.filter(t => matchesSearch(t, words))
         .sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || (a.due || '9999').localeCompare(b.due || '9999'));
+      secIds.search = hits.map(t => t.id);
       lists.innerHTML = hits.length
         ? `<section class="pl-sec pl-sec-search">
-            <h3 class="pl-sec-title">검색 결과 <span class="pl-sec-n">${hits.length}</span>${filterArea ? `<small>${esc(filterArea)} 영역에서</small>` : ''}</h3>
+            <h3 class="pl-sec-title">검색 결과 <span class="pl-sec-n">${hits.length}</span>${filterArea ? `<small>${esc(filterArea)} 영역에서</small>` : ''}${pickAll('search')}</h3>
             <ul class="pl-ul">${hits.map(t => rowHtml(t, today, 'search')).join('')}</ul>
           </section>`
         : `<div class="pl-empty">“${esc(searchQ.trim())}”에 맞는 할 일이 없어요${filterArea ? ` (${esc(filterArea)} 영역)` : ''}</div>`;
+      syncPicked();
       return;
     }
 
@@ -594,6 +673,12 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
           <button type="button" class="btn-secondary" data-act="inbox-skip">무시</button>
         </li>`).join('')}</ul>
       </section>` : '';
+    // 예전에 같은 «수업 준비»가 반마다 겹쳐 생긴 것 — 찾아서 골라 보이고, 효니가 보고 지운다 (2026-12-04)
+    let dups = [];
+    try { const sd = getSchoolData(); if (sd) dups = T.prepDuplicates(store, sd).filter(id => byId(id)?.status === 'open'); } catch (_) { /* 진도 데이터가 아직 없음 */ }
+    if (dups.length && !(selecting && dups.every(id => picked.has(id)))) {
+      html += `<div class="pl-dup-note" role="status"><span>같은 «수업 준비»가 반마다 겹쳐 생긴 게 <b>${dups.length}</b>건 있어요</span><button type="button" class="btn-secondary" data-act="pick-dups" data-ids="${esc(dups.join(' '))}">골라 보기</button></div>`;
+    }
     const inboxLen = html.length;
     for (const [key, name, sub0] of SECTIONS) {
       const items = c[key];
@@ -602,25 +687,29 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       const forced = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today && !(T.isReview(t) && t.due !== today)).length : 0;   // 📬 확인할 것으로 올라온 일은 «마감 오늘»이 아니다 (2026-11-30)
       const reviewed = key === 'today' ? items.filter(t => t.today !== today && t.slot?.date !== today && t.due !== today && T.isReview(t)).length : 0;
       const extras = key === 'today' ? items.filter(t => t.extra === today).length : 0;
+      secIds[key] = items.map(t => t.id);
       const sub = [reviewed ? `📬 확인할 것 ${reviewed}건 포함` : '', forced ? `마감이 오늘인 ${forced}건 포함` : '', extras ? `이번만 초과 ${extras}건 포함` : ''].filter(Boolean).join(' · ') || sub0;
       html += `<section class="pl-sec pl-sec-${key}">
-        <h3 class="pl-sec-title">${name} <span class="pl-sec-n">${items.length}</span>${sub ? `<small>${sub}</small>` : ''}</h3>
+        <h3 class="pl-sec-title">${name} <span class="pl-sec-n">${items.length}</span>${sub ? `<small>${sub}</small>` : ''}${pickAll(key)}</h3>
         ${items.length
-          ? `<ul class="pl-ul">${(expanded.has(key) ? items : items.slice(0, SEC_LIMIT[key] ?? items.length)).map(t => rowHtml(t, today, key)).join('')}</ul>`
-          + (!expanded.has(key) && items.length > (SEC_LIMIT[key] ?? Infinity)
+          ? `<ul class="pl-ul">${(expanded.has(key) || selecting ? items : items.slice(0, SEC_LIMIT[key] ?? items.length)).map(t => rowHtml(t, today, key)).join('')}</ul>`
+          + (!expanded.has(key) && !selecting && items.length > (SEC_LIMIT[key] ?? Infinity)
             ? `<button class="pl-more" data-act="more" data-sec="${key}">${items.length - SEC_LIMIT[key]}개 더 보기</button>` : '')
           : `<div class="pl-empty-sec">☆를 눌러 오늘 할 일을 골라 보세요 (최대 ${cap}개)</div>`}
       </section>`;
     }
     const closed = [...c.done.slice(0, 10), ...c.archived.slice(0, 5)];
     if (closed.length) {
+      if (showClosed) secIds.closed = closed.map(t => t.id);
       html += `<section class="pl-sec pl-sec-closed">
         <button class="pl-closed-toggle" data-act="toggle-closed">${showClosed ? '▾' : '▸'} 끝낸 일·보관 <span class="pl-sec-n">${c.done.length + c.archived.length}</span></button>
+        ${showClosed ? pickAll('closed') : ''}
         ${showClosed ? `<ul class="pl-ul">${closed.map(t => rowHtml(t, today, 'closed')).join('')}</ul>` : ''}
       </section>`;
     }
     if (!visible.length) html = html.slice(0, inboxLen) + `<div class="pl-empty pl-empty-art"><img src="images/planner_empty.webp" alt="" width="140" height="140"><div>${!all.length ? '할 일이 없어요. 위에서 추가해 보세요' : filterWait && inArea.length ? `«${esc(WAIT_FILTERS.find(([k]) => k === filterWait)[1])}»인 할 일이 없어요` : '이 영역에는 할 일이 없어요'}</div></div>`;
     lists.innerHTML = html;
+    syncPicked();
   }
 
   function setSearch(q) {
@@ -701,6 +790,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
   function setView(v) {
     const was = view;
     view = v;
+    if (view !== 'list' && selecting) setSelecting(false);   // 고르기는 목록 보기에서만
     store_('plannerView', view);
     root().querySelector('.pl-shell').dataset.view = view;
     root().querySelectorAll('[data-act=view]').forEach(b => b.classList.toggle('on', b.dataset.v === view));
@@ -742,6 +832,19 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     else if (act === 'toggle-closed') { showClosed = !showClosed; renderLists(); }
     else if (act === 'more') { expanded.add(btn.dataset.sec); renderLists(); }
     else if (act === 'rules') openRules();
+    else if (act === 'select-toggle') { hideUndo(); setSelecting(!selecting); }
+    else if (act === 'pick-dups') {
+      // 거르기·검색에 숨은 겹친 건도 다 보이게 풀고 고른다
+      filterArea = ''; store_('plannerArea', ''); filterWait = ''; store_('plannerWait', '');
+      if (searchQ) { searchQ = ''; const si = root().querySelector('#pl-search'); if (si) si.value = ''; }
+      setSelecting(true, (btn.dataset.ids || '').split(' ').filter(Boolean)); toast('겹친 수업 준비를 골라 두었어요 · 확인하고 «지우기»'); }
+    else if (act === 'pick-sec') {
+      const ids = secIds[btn.dataset.sec] || [];
+      const all = ids.length && ids.every(id => picked.has(id));
+      ids.forEach(id => all ? picked.delete(id) : picked.add(id));
+      renderLists();
+    }
+    else if (act === 'bulk') runBulk(btn.dataset.op);
     else if (act === 'inbox-add' || act === 'inbox-skip') {
       const item = T.listInbox(store).find(i => i.id === btn.closest('[data-inbox]')?.dataset.inbox);
       if (!item || inboxBusy.has(item.id)) return;
@@ -751,6 +854,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       else run(() => T.planInboxDismiss(item), 'inbox-skip', '후보를 지웠어요').finally(done);
     }
     else if (!t) return;
+    else if (act === 'pick') { picked.has(t.id) ? picked.delete(t.id) : picked.add(t.id); renderLists(); }
     else if (act === 'done') {
       run(() => T.planComplete(t, { now }), 'done');
       showUndo(t, doneUndoOpts(t, now));
@@ -828,7 +932,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       hideUndo();
     });
     document.body.appendChild(bar);
-    undo = { timer: setTimeout(hideUndo, UNDO_MS) };
+    undo = { timer: setTimeout(hideUndo, opts.ms || UNDO_MS) };
   }
   // 일찍 끝내 칸이 줄었으면 안내 문구에 알리고, 되돌리면 칸도 원래 길이로
   function doneUndoOpts(t, now) {
@@ -865,6 +969,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     if (e.key !== 'Escape') return;
     const open = [...document.querySelectorAll('.modal-overlay')].filter(o => ESC_MODALS.includes(o.id));
     if (open.length) closeModal(open[open.length - 1].id);
+    else if (selecting && !document.querySelector('.modal-overlay') && !e.target.closest?.('input, textarea, select')) setSelecting(false);   // 고르는 중이면 Esc 로 그만
   };
   document.addEventListener('keydown', onKey);
 
