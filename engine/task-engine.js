@@ -356,6 +356,33 @@ export function planDeleteTask(task, planner = {}) {
   return { patch, undo };
 }
 
+// 여러 개 한 번에 — 고른 할 일들을 완료(done)·보관(archive)·지우기(delete) (2026-12-04, 효니 «다중 선택 기능 있으면 좋겠구»)
+// 한 건씩 쓰는 함수(planComplete·planArchive·planDeleteTask)를 그대로 모아 한 번에 저장하고,
+// undo 는 바뀐 칸을 모두 바꾸기 전 값으로 되돌린다 → 되돌리면 처음과 같다(tests/roundtrip.test.mjs).
+// 이미 그 상태인 건(끝낸 일 완료, 보관한 일 보관)은 건드리지 않고 n 에 세지 않는다.
+export const BULK_ACTIONS = ['done', 'archive', 'delete'];
+export function planBulk(list, action, planner = {}, { now }) {
+  if (!BULK_ACTIONS.includes(action)) throw new Error('할 수 없는 동작입니다');
+  const patch = {}, undo = {};
+  let n = 0;
+  for (const t of list) {
+    if (!t || !isValidId(t.id)) continue;
+    if (action === 'delete') {
+      const r = planDeleteTask(t, planner);
+      Object.assign(patch, r.patch); Object.assign(undo, r.undo); n++;
+      continue;
+    }
+    if (t.status !== 'open') continue;   // 끝낸·보관한 일은 그대로
+    const p = action === 'done' ? planComplete(t, { now }) : planArchive(t, { now });
+    for (const k of Object.keys(p)) {
+      const field = k.slice(`tasks/${t.id}/`.length);
+      undo[k] = t[field] ?? null;
+    }
+    Object.assign(patch, p); n++;
+  }
+  return { patch, undo, n };
+}
+
 // 되돌리기용 — 고른 칸들을 task(바꾸기 전 모습)의 값으로 다시 쓴다
 export function planRestoreFields(task, keys, { now }) {
   const fields = {};
@@ -844,11 +871,15 @@ export function planSkipRuleDate(ruleId, date) {
 
 // ------------------------------------------------------------
 // 수업 준비 — 진도표에서 자동으로 만든다
-//   같은 과목·학년에 주제 목록이 똑같은 반들을 한 묶음으로 보고, 묶음 안에서 그 차시를 가장 먼저 가르치는 날의
+//   같은 과목·학년 반들을 한 묶음으로 보고, 묶음 안에서 그 차시를 가장 먼저 가르치는 날의
 //   전날(주말이면 금요일)을 마감으로 한 할 일을 첫 수업 7일 전부터 만든다.
 //   id 는 묶음+차시로 정해져(p{묶음}_{차시}) 여러 기기가 동시에 돌려도 한 건이다.
 //   지운 건 prepSkip/{id} 에 남겨 다시 만들지 않고, 끝낸·보관한 건 건드리지 않는다.
 //   마감을 효니가 직접 고친 건(prepDue 와 다른 due) 진도가 밀려도 그대로 둔다.
+//   2026-12-04: 전에는 «주제 목록이 똑같은 반»끼리만 묶어서, 한 반의 주제를 하나만 고쳐도 묶음이 갈라지고
+//   묶음 id(첫 반 이름으로 만든 해시)가 바뀌어 같은 차시가 두 번 생겼다(효니 «중복으로 들어오는 일들이 많아»).
+//   이제 과목·학년으로만 묶고, 그 차시 주제는 가장 먼저 가르치는 반 것을 쓴다.
+//   예전 방식 id(묶음 안 아무 반 이름 해시)로 이미 있거나 지운 건도 같은 일로 보고 다시 만들지 않는다.
 // ------------------------------------------------------------
 export const PREP_EXCLUDE = /글쓰기|복습|마지막 정리|독서/;
 const DOW_KO = { sun: '일', mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토' };
@@ -869,7 +900,9 @@ function prevSchoolDay_(date) {
 
 const dateLabel_ = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}(${DOW_KO[weekdayKey(d)]})`;
 
-// 진도표 묶음 [{ id, subject, keys, topics }] — curriculum 이 비어 있는 반은 뺀다
+// 진도표 묶음 [{ id, subject, keys, legacyIds }] — 과목·학년마다 하나, curriculum 이 비어 있는 반은 뺀다.
+// id 는 묶음 첫 반 이름의 해시라 예전 방식에서 첫 묶음과 id 가 같다(이미 만든 할 일이 그대로 이어짐).
+// legacyIds 는 예전 방식이 만들 수 있었던 묶음 id 전부(반마다 하나) — 중복·지운 기록을 찾는 데 쓴다.
 export function prepGroups(data) {
   const groups = new Map();
   for (const key of allKeys(data)) {
@@ -877,19 +910,23 @@ export function prepGroups(data) {
     if (!topics || !Object.values(topics).some(Boolean)) continue;
     const i = key.indexOf('_');
     const cls = key.slice(0, i), subject = key.slice(i + 1);
-    const sig = `${subject}|${gradeOf(cls)}|${JSON.stringify(Object.entries(topics).filter(([, v]) => v))}`;
-    if (!groups.has(sig)) groups.set(sig, { subject, keys: [], topics });
+    const sig = `${subject}|${gradeOf(cls)}`;
+    if (!groups.has(sig)) groups.set(sig, { subject, keys: [] });
     groups.get(sig).keys.push(key);
   }
-  return [...groups.values()].map(g => ({ ...g, id: hash_(`${g.subject}|${g.keys[0]}`) }));
+  return [...groups.values()].map(g => {
+    const legacyIds = [...new Set(g.keys.map(k => hash_(`${g.subject}|${k}`)))];
+    return { ...g, id: legacyIds[0], legacyIds };
+  });
 }
 
 export function planPrepSync(planner, data, today, { horizonDays = 7, now } = {}) {
   const patch = {};
   if (!data?.semester || !isDateStr(today)) return patch;
   const limit = addDays(today, horizonDays);
+  const clsOf = k => k.slice(0, k.indexOf('_'));
   for (const g of prepGroups(data)) {
-    // 반별로 각 차시를 처음 가르치는 날
+    // 반별로 각 차시를 처음 가르치는 날 (그 반 진도표에 주제가 있는 차시만)
     const firsts = new Map();   // step → [{ key, date, p }] (반마다 가장 이른 정규 수업)
     for (const key of g.keys) {
       let rows;
@@ -899,34 +936,66 @@ export function planPrepSync(planner, data, today, { horizonDays = 7, now } = {}
         if (r.kind === 'regular' && !seen.has(r.step)) seen.set(r.step, { key, date: r.date, p: r.p });
       }
       for (const [step, v] of seen) {
+        if (!String(data.curriculum?.[key]?.[step] ?? '').trim()) continue;
         if (!firsts.has(step)) firsts.set(step, []);
         firsts.get(step).push(v);
       }
     }
     for (const [step, list] of firsts) {
-      const topic = String(g.topics[step] ?? '').trim();
-      if (!topic || PREP_EXCLUDE.test(topic)) continue;
       list.sort((a, b) => a.date.localeCompare(b.date) || a.p - b.p);
       const first = list[0];
+      const topic = String(data.curriculum[first.key][step]).trim();
+      if (PREP_EXCLUDE.test(topic)) continue;
       if (first.date <= today) continue;
       const due = prevSchoolDay_(first.date) < today ? today : prevSchoolDay_(first.date);
       const id = prepTaskId(g.id, step);
-      if (planner?.prepSkip?.[id]) continue;
-      const clsOf = k => k.slice(0, k.indexOf('_'));
+      const sameIds = g.legacyIds.map(gid => prepTaskId(gid, step));
+      if (sameIds.some(x => planner?.prepSkip?.[x])) continue;
       const note = `첫 수업 ${dateLabel_(first.date)} ${first.p}교시 ${clsOf(first.key)}\n` +
         list.slice(1).map(v => `· ${clsOf(v.key)} ${dateLabel_(v.date)} ${v.p}교시`).join('\n');
-      const old = planner?.tasks?.[id];
-      if (!old) {
+      const haveId = sameIds.find(x => planner?.tasks?.[x]);
+      if (!haveId) {
         if (first.date > limit) continue;   // 아직 먼 수업은 7일 안으로 들어올 때 만든다
         patch[`tasks/${id}`] = normalizeTask({
           title: `수업 준비 · ${g.subject} ${step}차시 ${topic}`, area: '수업', due, prepDue: due, note: note.trim(), src: 'prep',
         }, { now });
-      } else if (old.status === 'open' && old.prepDue && old.due === old.prepDue && old.due !== due) {
-        Object.assign(patch, taskPatch_(id, { due, prepDue: due, note: note.trim() }, now));
+      } else {
+        // 이미 있는 건(예전 방식으로 여러 건 생겼으면 그중 첫 건만) 자동 마감을 따라가게 한다
+        const old = planner.tasks[haveId];
+        if (old.status === 'open' && old.prepDue && old.due === old.prepDue && old.due !== due) {
+          Object.assign(patch, taskPatch_(haveId, { due, prepDue: due, note: note.trim() }, now));
+        }
       }
     }
   }
   return patch;
+}
+
+// 예전 방식으로 같은 차시가 두 건 이상 생긴 수업 준비 — 하나만 남기고 지워도 되는 열린 건의 id 목록.
+// 남길 건: 끝낸·보관한 게 있으면 그것(열린 건은 모두 중복), 아니면 효니가 손댄 것(마감 고침·오늘·칸) → 새 id → 먼저 만든 것.
+// 지울 건은 손대지 않은(마감 그대로, 오늘·칸 없음) 열린 건만. 화면의 «중복 정리»가 지운다(prepSkip 에 남아 다시 안 생김)
+export function prepDuplicates(planner, data) {
+  const out = [];
+  const touched = t => t.due !== t.prepDue || t.today || t.slot;
+  for (const g of prepGroups(data)) {
+    const steps = new Map();
+    for (const [tid, t] of Object.entries(planner?.tasks || {})) {
+      const m = tid.match(/^p(.+)_(\d+)$/);
+      if (!m || t?.src !== 'prep' || !g.legacyIds.includes(m[1])) continue;
+      if (!steps.has(m[2])) steps.set(m[2], []);
+      steps.get(m[2]).push([tid, t]);
+    }
+    for (const [step, list] of steps) {
+      const open = list.filter(([, t]) => t.status === 'open');
+      if (list.length < 2 || !open.length) continue;
+      const keep = list.find(([, t]) => t.status !== 'open')
+        || open.find(([, t]) => touched(t))
+        || open.find(([tid]) => tid === prepTaskId(g.id, step))
+        || [...open].sort((a, b) => String(a[1].createdAt || '').localeCompare(String(b[1].createdAt || '')) || a[0].localeCompare(b[0]))[0];
+      for (const [tid, t] of open) if (tid !== keep[0] && !touched(t)) out.push(tid);
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------
