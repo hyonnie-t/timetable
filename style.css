@@ -13,10 +13,11 @@
   --border: #e8e6e0;
   --text: #1a1a1a;
   --text2: #666;
-  --text3: #aaa;
+  --text3: #6e6e6e; /* 대비 4.6(바탕)·5.1(흰 카드). 전엔 #aaa 2.1 — 글자 대비 4.5 바닥 */
   --accent: #2d6a4f;
   --accent2: #52b788;
   --warn: #e07c24;
+  --warn-t: #a3520f; /* 주황 글자·흰 글자 바탕용. 대비 5.1(바탕)·5.6(흰 카드). --warn 은 선·바탕 점용(2.7) */
   --danger: #c1121f;
   --info: #1d6fa4;
   --current-bg: #f0faf4;
@@ -592,7 +593,7 @@ body {
   padding: 2px var(--space-2); border-radius: 5px;
 }
 .badge-holiday { background: #ffeaea; color: var(--danger); }
-.badge-event   { background: #fff3e0; color: var(--warn); }
+.badge-event   { background: #fff3e0; color: var(--warn-t); }
 .badge-exam    { background: #e8f0fe; color: var(--info); }
 .badge-club    { background: #f3e8ff; color: #7c3aed; }
 .badge-noclass { background: #f0f0f0; color: var(--text3); }
@@ -807,7 +808,7 @@ body {
 }
 
 .subj-current-row { background: var(--bg); }
-.subj-step-current { color: var(--accent2); }
+.subj-step-current { color: var(--accent); }
 
 .subj-table {
   width: 100%;
