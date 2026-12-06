@@ -20,7 +20,7 @@
   padding: var(--space-1) var(--space-2); border-radius: 99px; background: var(--current-bg); color: var(--accent);
   border: 1px solid var(--accent2);
 }
-.pl-count.full { background: #fff4e5; color: var(--warn); border-color: var(--warn); }
+.pl-count.full { background: #fff4e5; color: var(--warn-t); border-color: var(--warn); }
 .pl-count.extra { background: #eef4ff; color: var(--accent); border-color: var(--accent2); }
 .pl-count.auto { background: #f4f4f4; color: var(--text2); border-color: #ccc; }
 .pl-count.over { background: #fdecec; color: var(--danger); border-color: var(--danger); }
@@ -73,7 +73,7 @@
 .pl-wchip { position: relative; min-height: 32px; padding: var(--space-1) var(--space-3); font-size: 13px; font-weight: 600; }
 .pl-wchip-long {
   display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin-left: var(--space-1);
-  padding: 0 var(--space-1); border-radius: 99px; background: var(--warn); color: #fff; font-style: normal; font-size: 11px; font-weight: 700;
+  padding: 0 var(--space-1); border-radius: 99px; background: var(--warn-t); color: #fff; font-style: normal; font-size: 11px; font-weight: 700;
 }
 /* 폰: 네 칩이 한 줄에 들도록 좌우 여백만 줄인다 (손가락 칸 높이는 그대로) */
 @media (max-width: 480px) { .pl-wait-filter { gap: var(--space-1); } .pl-wait-filter .pl-wchip { padding-left: var(--space-2); padding-right: var(--space-2); font-size: 12px; } }
@@ -86,7 +86,7 @@
   max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pl-wait-blocked { border-color: #e9c3c3; background: #fdf1f1; color: #a23b3b; }
-.pl-wait-long { background: var(--warn); border-color: var(--warn); color: #fff; }
+.pl-wait-long { background: var(--warn-t); border-color: var(--warn-t); color: #fff; }
 .pl-wait-blocked.pl-wait-long { background: var(--danger); border-color: var(--danger); }
 /* 📬 확인할 것(2026-11-30) — 내 손에 온 일이라 파란 계열, 3일 넘게 안 보면 진하게 */
 .pl-wait-review { border-color: #bcd6ea; background: #eef6fc; color: var(--info); }
@@ -178,8 +178,8 @@
 .pl-f.pl-f-check .pl-hint { flex: 1 1 100%; margin: 0; min-height: 0; text-align: left; font-size: 12px; color: var(--text2); }
 .pl-check-off { cursor: default; }
 .pl-check-off::before { display: none; }
-.pl-pin.on { color: var(--warn); }
-.pl-pin:hover { color: var(--warn); background: #fff4e5; }
+.pl-pin.on { color: var(--warn-t); }
+.pl-pin:hover { color: var(--warn-t); background: #fff4e5; }
 
 .pl-main { flex: 1; min-width: 0; cursor: pointer; padding: var(--space-1) 0; }
 .pl-title { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; word-break: break-word; }
@@ -309,7 +309,7 @@
 .pl-bulk-meta { font-size: 12px; color: var(--text3); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .pl-bulk-bad { opacity: .55; }
 /* 줄마다 한 줄 입력과 같은 검사 결과(같은 제목·칸 겹침·오늘 상한) — 2026-11-15 */
-.pl-bulk-note { grid-column: 2; font-size: 12px; color: var(--warn); }
+.pl-bulk-note { grid-column: 2; font-size: 12px; color: var(--warn-t); }
 .pl-bulk-note:empty { display: none; }
 
 /* 태블릿·PC: 목록이 한 줄로 길어지지 않게 두 칸 */
@@ -546,7 +546,7 @@
 .pw-nudge { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: 12px; background: #fff6ea; border: 1px solid #f3dcbd; font-size: 13px; }
 .pw-nudge > b { color: #a85a00; }
 .pw-nudge-chip { height: 32px; padding: 0 var(--space-2); border-radius: 99px; border: 1px solid #f3dcbd; background: var(--surface); font: inherit; font-weight: 700; cursor: pointer; color: var(--text); }
-.pw-nudge-chip small { font-weight: 400; color: var(--warn); }
+.pw-nudge-chip small { font-weight: 400; color: var(--warn-t); }
 .pw-nudge-chip:hover { border-color: var(--warn); }
 
 .pw-grid { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
@@ -562,7 +562,7 @@
 .pw-area { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-2); border-left: 4px solid var(--rail, var(--border)); min-width: 0; }
 .pw-last { font-size: 12px; color: var(--text2); }
 .pw-last-today { color: var(--accent); font-weight: 700; }
-.pw-stale .pw-last { color: var(--warn); font-weight: 700; }
+.pw-stale .pw-last { color: var(--warn-t); font-weight: 700; }
 .pw-stale .pw-area { background: #fffaf3; }
 .pw-subs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .pw-sub { border: none; background: var(--bg); color: var(--text2); border-radius: 99px; padding: 0 var(--space-2); min-height: 24px; font: inherit; font-size: 11px; cursor: pointer; }
