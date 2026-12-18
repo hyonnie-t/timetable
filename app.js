@@ -970,10 +970,10 @@ function renderToday() {
     }
     list.appendChild(card);
 
-    // 점심시간 — 4교시 끝과 5교시 시작 사이(20분 이상 비는 때만)
+    // 점심시간 — 교시 사이가 20분 이상 비는 곳(보통 4·5교시 사이, 2027-01 35분 시정은 5·6교시 사이)
     const nextTime = periods[p + 1];
-    if (p === 4 && nextTime && parseTimeToMin(nextTime.start) - parseTimeToMin(periods[4].end) >= 20) {
-      const ls = periods[4].end, le = nextTime.start;
+    if (periods[p] && nextTime && parseTimeToMin(nextTime.start) - parseTimeToMin(periods[p].end) >= 20) {
+      const ls = periods[p].end, le = nextTime.start;
       const nowM = new Date().getHours() * 60 + new Date().getMinutes();
       const isLunchNow = nowM > parseTimeToMin(ls) && nowM < parseTimeToMin(le);
       const lunch = document.createElement('div');
@@ -3189,7 +3189,7 @@ window.openPipWidget = async function() {
 //   큰 시계 → «지금/다음 교시» 카드(남은 시간 막대) → 오늘 교시 한 줄 → 할 일 → 한 줄 입력. 간단히는 시계+카드만.
 // 창 틀은 ps1 이 잘라 낸다(창 모양 자르기). 그래서 끌어 옮기기·크기 바꾸기는 페이지가 창 제목으로 ps1 에 알린다:
 //   머리를 누르고 있으면 «오늘 시간표 ·move», 오른쪽 아래 손잡이는 «오늘 시간표 ·size», 떼면 «오늘 시간표».
-//   창 틀 두께는 «오늘 시간표 ·m=위,왼,오른,아래»(실제 화소)로 잠깐 알린다(처음·창 크기 바뀔 때·30초마다).
+//   창 틀 두께는 «오늘 시간표 ·m=위,왼,오른,아래,둥글기 ·v=보이는너비,높이»(실제 화소)로 잠깐 알린다(처음·창 크기 바뀔 때·30초마다).
 // 로그인이 풀리면 안내와 로그인 버튼. 학교 PC 는 끄지 않으니 20시간 넘게 켜져 있으면 스스로 새로고침한다.
 // ============================================================
 const DESK_TITLE = '오늘 시간표';
@@ -3312,7 +3312,11 @@ function deskSendMetrics_() {
   const top  = Math.max(0, window.outerHeight - window.innerHeight - side);
   const px = v => Math.round(v * dpr);
   const zoom = Number(document.getElementById('dw')?.style.zoom) || 1;
-  document.title = `${DESK_TITLE} ·m=${px(top)},${px(side)},${px(side)},${px(side)},${px(16 * zoom)}`;   // 마지막은 모서리 둥글기(#dw border-radius)
+  // ·v=보이는 칸 너비,높이(실제 화소): 브라우저 확대·축소(Ctrl+−)가 걸리면 outer 는 화면 단위, inner 는 CSS 단위라 ·m= 이 틀린다
+  //   (2026-12-18 웨일 90%에서 위 18px만 잘려 제목줄이 보임). inner×dpr 은 확대와 상관없이 실제 화소라, 새 ps1 은 창 크기에서 빼어 틀을 잰다.
+  //   ·m= 은 옛 ps1 을 위해 그대로 둔다.
+  const vw = Math.round(window.innerWidth * dpr), vh = Math.round(window.innerHeight * dpr);
+  document.title = `${DESK_TITLE} ·m=${px(top)},${px(side)},${px(side)},${px(side)},${px(16 * zoom)} ·v=${vw},${vh}`;   // m 의 마지막은 모서리 둥글기(#dw border-radius)
   clearTimeout(deskMetricsTimer);
   deskMetricsTimer = setTimeout(() => { if (!deskTitleMode) document.title = DESK_TITLE; }, 600);
 }
