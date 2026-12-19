@@ -114,8 +114,8 @@ function demoSeed(today) {
     rules: {},
     settings: {},
     inbox: {
-      i1: { title: '부담임 11/4 외부 체험 일정 회신', from: '조준희', due: d(2), at: `${today} 10:49:00` },
-      i2: { title: '12월 학생의견급식 자료 준비', from: '강혜림', dueText: '12월 전', due: d(30), at: `${today} 11:04:00` },
+      i1: { title: '부담임 11/4 외부 체험 일정 회신', from: '김데모', due: d(2), at: `${today} 10:49:00` },
+      i2: { title: '12월 학생의견급식 자료 준비', from: '이데모', dueText: '12월 전', due: d(30), at: `${today} 11:04:00` },
     },
   };
 }
