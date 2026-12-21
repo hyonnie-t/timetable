@@ -3448,23 +3448,23 @@ function renderDeskWidget_() {
   const weekend = dowIdx === 0 || dowIdx === 6;
 
   // 다음 수업일의 첫 수업 (2026-12-21, 쪽지 «오늘 수업이 끝나면 수고했어요 말고 다음 첫 수업이 뭔지») — 3주 안에 없으면(방학) null
-  const first = PE.firstLessonAfter(userData, today);
+  const first = PE.firstLessonAfter({ ...userData, periods: getBasePeriods() }, today);   // 교시 시간은 앱과 같은 기준(설정이 비면 기본 시간)
   const firstWhen = f => {
     const d = parseDateStr_(f.date);
     const word = f.date === PE.addDays(today, 1) ? '내일' : `${d.getMonth() + 1}/${d.getDate()}`;
     return `${word}(${DOW_KO[d.getDay()]}) ${f.p}교시 ${hm(parseTimeToMin(f.start))}`;
   };
-  // 오늘 수업이 끝났거나 없는 날: «다음 첫 수업» 카드(주제·메모·특별 수업 표시는 그날 기준), 없으면 예전 인사
+  // 오늘 수업이 끝났거나 없는 날: «다음 첫 수업» 카드(주제·메모·특별 수업 표시는 그날 기준), 없으면 예전 인사(fallback 은 함수 — 미리 card() 를 부르면 카드 키가 바뀌어 30초마다 다시 떠오름)
   const firstCard = (key, head, fallback) => first
     ? card('next', `${key}-${first.date}-${first.p}`, `${head}다음 첫 수업`, firstWhen(first),
         deskCardBody_(first.date, first.p, first.ev ? { kind: 'event', cell: first.cell, ev: first.ev } : { kind: 'lesson', cell: first.cell }))
-    : fallback;
+    : fallback();
 
   if (weekend) {
-    nowEl.innerHTML = firstCard('weekend', '주말 🎉 · ', card('rest', 'weekend', '주말이에요 🎉', '', '<div class="dw-after">푹 쉬어요</div>'));
+    nowEl.innerHTML = firstCard('weekend', '주말 🎉 · ', () => card('rest', 'weekend', '주말이에요 🎉', '', '<div class="dw-after">푹 쉬어요</div>'));
     dayEl.innerHTML = '';
   } else if (!periodList.some(busy)) {
-    nowEl.innerHTML = firstCard('none', '오늘은 수업 없음 · ', card('rest', 'none', '오늘은 수업이 없어요', '', ''));
+    nowEl.innerHTML = firstCard('none', '오늘은 수업 없음 · ', () => card('rest', 'none', '오늘은 수업이 없어요', '', ''));
     dayEl.innerHTML = '';
   } else {
     const nextBusy = from => PE.nextPeriodAfter(periods, from, busy) ?? undefined;
@@ -3478,7 +3478,7 @@ function renderDeskWidget_() {
     } else {
       const nb = nextBusy(nowMin);
       if (nb === undefined) {
-        nowEl.innerHTML = firstCard('done', '오늘 끝 👏 · ', card('rest', `done-${today}`, '오늘 수업 끝 👏', '', '<div class="dw-after">수고했어요</div>'));
+        nowEl.innerHTML = firstCard('done', '오늘 끝 👏 · ', () => card('rest', `done-${today}`, '오늘 수업 끝 👏', '', '<div class="dw-after">수고했어요</div>'));
       } else {
         const st = parseTimeToMin(periods[nb].start);
         const gap = st - nowMin;
