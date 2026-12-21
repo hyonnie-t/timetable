@@ -81,6 +81,10 @@ This codebase is yours: what it's for and how it's built are your call, and you'
 - 오늘 탭 점심 카드: 4·5교시 사이 고정 → 20분 이상 비는 교시 사이(1월 35분 시정은 5교시 뒤 점심). 다른 탭은 점심 카드가 없음.
 - 위젯 창 제목: `·m=` 뒤에 ` ·v=보이는너비,높이`(innerWidth·innerHeight × dpr, 실제 화소). 브라우저 확대·축소 때 `·m=`이 틀려서(웨일 90%에서 제목줄이 보임) 새 ps1은 창 크기에서 `·v`를 빼어 틀을 잰다. 옛 ps1은 `·m=`만 읽어 그대로 동작. 펫 ps1은 `·pet=`만 읽어 무관.
 
+### 남은 역사 수업 카드 «마지막 M/D» × 흐름 (2026-12-21, 새 저장 칸 없음)
+`FINAL_EXAM_GROUPS` 날짜를 학기말 배치표대로(3학년 1/6, 2학년 1/7) 고치고, 칸마다 `PE.lastLessonUntil`(오늘~그날 정규 수업의 마지막 날짜)을 보임. 출처: 효니 말 «마지막 수업 날짜도 다 고쳐줘».
+- 읽는 곳은 오늘 탭 카드 한 곳(`remainingLessonsUntilExam`·`examEndStep`과 같은 `ledger` → 학사일정·특별 수업·하루 바꾸기·보강이 그대로 반영). 작은 창·위젯·펫·할 일 달력·history26 대시보드는 `FINAL_EXAM_GROUPS`를 안 읽음. 엔진은 export 추가만(history26이 import해도 깨지지 않음). 저장·되돌리기·localStorage 없음. 데모는 학기 밖이라 «수업 끝»만 보이고 날짜 칸은 안 나옴. 시험 `tests/progress-engine.test.mjs`.
+
 ### 위젯 «오늘 할 일» 묶음 × 흐름 (2026-11-17, 새 저장 칸 없음 — 접기만 localStorage `widgetTodoFold`)
 - 보이는 일: 할 일 탭 «⚠ 마감 지남»+«오늘» 묶음과 같은 `classify` 결과·같은 순서(데모로 탭과 대조함). «방금 추가» 묶음은 탭에서만 따로 모으고 위젯은 원래 자리에 둔다. 영역·기다림 거르기는 탭 화면 상태라 위젯에 안 옮김.
 - 넣기(위젯 한 줄 입력·앱·브리핑): planner 구독으로 바로 묶음에 뜸 / 고치기·칸 놓기·미루기·정리 창: 같은 구독으로 자리 바뀜·빠짐.
