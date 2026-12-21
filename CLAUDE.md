@@ -134,3 +134,7 @@ This codebase is yours: what it's for and how it's built are your call, and you'
 - 새 학기 × 수업 준비 id 겹침, 반 이름 하드코드(`app.js` 반 목록·기말고사 묶음)는 2027-03 새 학기 전에 볼 일.
 - 두 기기에서 같은 일을 동시에 고치면 한쪽이 덮일 수 있다(코드만 읽은 판단, 재현 못 함).
 - history26 `08-dash-today.js`는 매일 할 일 ✓ 분기에 `isDailyDue`를 쓴다 — 마감이 지난 매일 일은 대시보드 ✓가 일 전체 완료다(앱 목록·작은 창은 «오늘 몫 끝», 2026-11-15 PR 87 검토에서 찾음, 아직 안 고침).
+
+
+## 막히는 곳
+- 이 레포는 OneDrive 안이라 `git worktree remove`·`prune`이 `.git/worktrees/<이름>`에서 «Permission denied»로 반쯤 남는다(OneDrive 읽기 전용 속성) → `attrib -R <폴더> /S /D` 뒤 `Remove-Item -Recurse -Force`, 다시 `git worktree prune` (2026-12-21)
