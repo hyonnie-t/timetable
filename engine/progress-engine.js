@@ -334,6 +334,13 @@ export function remainingUntil(data, key, today, examStart, includeStart, ledger
   return end < today ? 0 : countRegular(data, key, today, end, ledger);
 }
 
+// 그날까지(오늘 포함) 남은 정규 수업 중 마지막 날짜 — 반마다 마지막 수업일이 다를 때 보여 준다. 없으면 null (2026-12-21)
+export function lastLessonUntil(data, key, today, examStart, includeStart, ledger = buildLedger(data, key)) {
+  const end = includeStart ? examStart : addDays(examStart, -1);
+  const last = [...ledger].reverse().find(r => r.kind === 'regular' && r.date >= today && r.date <= end);
+  return last ? last.date : null;
+}
+
 // 시간표(모든 버전·하루 바꾸기)에 나오는 반_과목 목록
 export function allKeys(data) {
   const keys = new Set();

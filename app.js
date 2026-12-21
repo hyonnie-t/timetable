@@ -49,11 +49,11 @@ function dropStartParams_(...keys) {
 // 기말고사 D-차시 표시 대상 — 학기 바뀔 때 여기만 수정
 // includeStart: 시험 첫날 수업도 세는지 (2학년은 첫날이 시험이라 수업 없음 → false)
 const FINAL_EXAM_GROUPS = [
-  // 2학년은 11/30까지 포트폴리오·수행평가를 마무리한다(기말고사 12/14보다 앞당김).
-  // 3학년은 기말고사가 아니라 마지막 수업일(2026년 마지막 평일 12/31, 방학 전주까지)까지 센다
-  { label: '3학년',   subject: '역사',  start: '2026-12-31', includeStart: true,  classes: ['305', '306', '307', '308'], endLabel: '마지막 수업' },
-  { label: '2학년 A', subject: '역사A', start: '2026-11-30', includeStart: true,  classes: ['201 A', '202 A', '203 A'], endLabel: '마무리' },
-  { label: '2학년 B', subject: '역사B', start: '2026-11-30', includeStart: true,  classes: ['201 B', '202 B', '203 B', '204 B'], endLabel: '마무리' },
+  // 2026-12-21: 학기말 수업 계획(12-19 배치표, 산출물\수업평가\2026-12-19_AI인권토론_수업자료)대로 마지막 수업일까지 센다.
+  // 3학년 마지막은 3-6 1/6(3-5·3-8 12/30, 3-7 1/5), 2학년은 네 반 모두 1/7(1/8 종업식). 반마다 실제 마지막 날은 카드에 따로 보인다(PE.lastLessonUntil).
+  { label: '3학년',   subject: '역사',  start: '2027-01-06', includeStart: true,  classes: ['305', '306', '307', '308'], endLabel: '마지막 수업' },
+  { label: '2학년 A', subject: '역사A', start: '2027-01-07', includeStart: true,  classes: ['201 A', '202 A', '203 A'], endLabel: '마지막 수업' },
+  { label: '2학년 B', subject: '역사B', start: '2027-01-07', includeStart: true,  classes: ['201 B', '202 B', '203 B', '204 B'], endLabel: '마지막 수업' },
 ];
 
 // ============================================================
@@ -785,7 +785,8 @@ function renderToday() {
       const [, exM, exD] = g.start.split('-').map(Number);
       const infos = g.classes.map(cls => {
         const key = PE.lessonKey(cls, g.subject);
-        return { cls, left: remainingLessonsUntilExam(cls, g), step: PE.nextStep(userData, key, nowPos_(), ledger(key)), end: examEndStep(cls, g) };
+        const lastDate = PE.lastLessonUntil(userData, key, today, g.start, g.includeStart, ledger(key));
+        return { cls, left: remainingLessonsUntilExam(cls, g), step: PE.nextStep(userData, key, nowPos_(), ledger(key)), end: examEndStep(cls, g), lastDate };
       });
       // 가장 빠듯한 반(그날까지 가는 차시가 가장 작은 반)을 기준으로 다른 반이 몇 차시 더 할 수 있는지
       const ends = infos.map(i => i.end).filter(e => e != null);
@@ -797,6 +798,7 @@ function renderToday() {
           <span class="exam-dday-class">${i.cls.replace(' ', '')}</span>
           <span class="exam-dday-count">D-${i.left}</span>
           <span class="exam-dday-step">${i.end ? `${i.end}차시까지` : '수업 끝'}</span>
+          ${i.lastDate ? `<span class="exam-dday-step">마지막 ${Number(i.lastDate.slice(5, 7))}/${Number(i.lastDate.slice(8))}</span>` : ''}
           <span class="exam-dday-slack${slack ? ' has' : ''}">${slack ? `+${slack}차시 여유` : '가장 빠듯'}</span>
         </span>`;
       }).join('');
