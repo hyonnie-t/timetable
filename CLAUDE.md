@@ -85,6 +85,12 @@ This codebase is yours: what it's for and how it's built are your call, and you'
 `FINAL_EXAM_GROUPS` 날짜를 학기말 배치표대로(3학년 1/6, 2학년 1/7) 고치고, 칸마다 `PE.lastLessonUntil`(오늘~그날 정규 수업의 마지막 날짜)을 보임. 출처: 효니 말 «마지막 수업 날짜도 다 고쳐줘».
 - 읽는 곳은 오늘 탭 카드 한 곳(`remainingLessonsUntilExam`·`examEndStep`과 같은 `ledger` → 학사일정·특별 수업·하루 바꾸기·보강이 그대로 반영). 작은 창·위젯·펫·할 일 달력·history26 대시보드는 `FINAL_EXAM_GROUPS`를 안 읽음. 엔진은 export 추가만(history26이 import해도 깨지지 않음). 저장·되돌리기·localStorage 없음. 데모는 학기 밖이라 «수업 끝»만 보이고 날짜 칸은 안 나옴. 시험 `tests/progress-engine.test.mjs`.
 
+### 위젯 «다음 첫 수업» × 흐름 (2026-12-21, 새 저장 칸 없음)
+오늘 수업이 끝났을 때·주말·수업 없는 날, 위젯 카드가 «수고했어요» 대신 «오늘 끝 👏 · 다음 첫 수업 / 내일(화) 2교시 09:50 / 반·과목·주제·메모»를 보인다. 마지막 교시 중에는 카드 아래 줄이 «마지막 교시 · 다음 내일(화) 2교시 09:50 101». 출처: 효니 쪽지 2026-12-21 «오늘 수업이 끝나면 수고했어요 말고 다음 첫 수업이 뭔지 알려주면 좋겠어». 계산 `PE.firstLessonAfter`(시험 `tests/first-lesson-after.test.mjs`), 화면 `renderDeskWidget_`의 `firstCard`·`firstWhen`.
+- 따라오는 것: 하루 바꾸기·요일 대체(`scheduleOn`)·단축 시정(`periodsOn`)·시간표 버전. 학사일정이 덮은 교시(휴업·시험·교외 등)는 건너뛰고, 교내 행사는 그 반 임장이라 수업처럼 셈(카드에 반+행사 배지). 주제·메모·특별 수업 표시는 그날 기준(`deskCardBody_`에 그 날짜를 넘김).
+- 못 찾으면(학기 끝 `semester.end` 뒤·3주 안에 수업 없음) 예전 인사(«주말이에요 🎉»·«오늘은 수업이 없어요»·«오늘 수업 끝 👏 수고했어요»).
+- 펫 신호(`petPayload`)·작은 창(PiP)·오늘 탭·history26 대시보드: 바뀐 것 없음(엔진은 export 추가만, `CODE_FILES`에 이미 있는 파일). 저장·되돌리기·localStorage 없음. 데모는 `?demo=demo&widget=1`에서 시각을 오후로 바꿔 확인.
+
 ### 위젯 «오늘 할 일» 묶음 × 흐름 (2026-11-17, 새 저장 칸 없음 — 접기만 localStorage `widgetTodoFold`)
 - 보이는 일: 할 일 탭 «⚠ 마감 지남»+«오늘» 묶음과 같은 `classify` 결과·같은 순서(데모로 탭과 대조함). «방금 추가» 묶음은 탭에서만 따로 모으고 위젯은 원래 자리에 둔다. 영역·기다림 거르기는 탭 화면 상태라 위젯에 안 옮김.
 - 넣기(위젯 한 줄 입력·앱·브리핑): planner 구독으로 바로 묶음에 뜸 / 고치기·칸 놓기·미루기·정리 창: 같은 구독으로 자리 바뀜·빠짐.
