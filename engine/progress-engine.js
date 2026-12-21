@@ -227,6 +227,28 @@ export function isInSchoolEvent(ev) {
   return ev?.type === 'event' && String(ev.label || '').includes('교내');
 }
 
+// date 다음 날부터 가장 먼저 «반이 들어가는» 교시 — 위젯이 오늘 수업이 끝난 뒤·주말·수업 없는 날에 «다음 첫 수업»으로 보인다
+// (2026-12-21, 효니 쪽지 «오늘 수업이 끝나면 수고했어요 말고 다음 첫 수업이 뭔지 알려주면 좋겠어»).
+// 하루 바꾸기·요일 대체·단축 시정·시간표 버전(학기 밖이면 빈 날)을 그대로 따르고, 학사일정이 덮은 교시(휴업·시험 등)는 건너뛴다.
+// 교내 행사는 그 반을 임장 지도하므로 수업처럼 센다(ev 를 같이 돌려줌). 학기 끝(semester.end) 뒤이거나 maxDays 안에 없으면 null.
+export function firstLessonAfter(data, date, maxDays = 21) {
+  for (let i = 1; i <= maxDays; i++) {
+    const d = addDays(date, i);
+    if (isDateStr(data.semester?.end) && d > data.semester.end) return null;   // 학기가 끝나면(방학) 없음
+    const sched = scheduleOn(data, d);
+    const periods = periodsOn(data, d);
+    const list = Object.keys(periods || {}).map(Number).sort((a, b) => a - b);
+    for (const p of list) {
+      const cell = sched[p];
+      if (!cell?.class) continue;
+      const ev = calendarEvent(data, d, String(p), cell.class);
+      if (ev && !isInSchoolEvent(ev)) continue;
+      return { date: d, p, cell, ev: ev || null, start: periods[p].start };
+    }
+  }
+  return null;
+}
+
 export function specialAt(data, date, p, key) {
   const sp = data.specials?.[date]?.[p];
   return sp && normalizeName(sp.key) === key ? sp : null;
