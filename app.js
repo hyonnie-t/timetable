@@ -3095,7 +3095,7 @@ function setPipCompact(on) {
 
   const btn = pipWindow.document.getElementById('pip-mode');
   btn.textContent = on ? '전체' : '간단히';
-  btn.title       = on ? '오늘 전체 교시 보기' : '지금·다음 교시만 보기';
+  btn.title       = on ? '오늘 전체 교시 보기' : '지금·다음 교시와 급한 할 일만 보기';
 
   pipScrolledFor = null;
   renderPipWidget();
@@ -3189,7 +3189,7 @@ window.openPipWidget = async function() {
 // 바탕화면 위젯 (?widget=1, 2026-11-11 · 11-11 오후 «위젯 느낌» 다시 꾸밈)
 // 학교 PC 시작 때 클로드작업\도구\시간표-위젯.ps1 이 웨일·크롬 앱 창(--app)으로 «?tab=today&widget=1» 을 연다.
 // 미니창(PiP)과 같은 데이터·할 일 동작(pipTodoRow·pipMessage·planner)을 쓰되, 화면은 한눈에 보는 위젯 모양:
-//   큰 시계 → «지금/다음 교시» 카드(남은 시간 막대) → 오늘 교시 한 줄 → 할 일 → 한 줄 입력. 간단히는 시계+카드만.
+//   큰 시계 → «지금/다음 교시» 카드(남은 시간 막대) → 오늘 교시 한 줄 → 할 일 → 한 줄 입력. 간단히는 시계+카드(다음 교시 줄)+급한 할 일 3개(2026-12-21).
 // 창 틀은 ps1 이 잘라 낸다(창 모양 자르기). 그래서 끌어 옮기기·크기 바꾸기는 페이지가 창 제목으로 ps1 에 알린다:
 //   머리를 누르고 있으면 «오늘 시간표 ·move», 오른쪽 아래 손잡이는 «오늘 시간표 ·size», 떼면 «오늘 시간표».
 //   창 틀 두께는 «오늘 시간표 ·m=위,왼,오른,아래,둥글기 ·v=보이는너비,높이»(실제 화소)로 잠깐 알린다(처음·창 크기 바뀔 때·30초마다).
@@ -3276,8 +3276,12 @@ const DESK_CSS = `
   #dw #pip-foot { border-top:none; padding:4px 8px 8px; }
   #dw #pip-add { border-radius:10px; border-color:#e6dcc8; background:#fffdf8; padding:4px 8px; }
   #dw-grip { position:absolute; right:3px; bottom:2px; width:14px; height:14px; cursor:nwse-resize; color:#c9bda5; font-size:11px; line-height:14px; text-align:center; user-select:none; }
-  html.dw-compact #dw-day, html.dw-compact #dw-todos { display:none; }
-  html.dw-compact #dw-now { flex:1 1 auto; }
+  /* 간단히 (2026-12-21, 쪽지 «간략하게 보일 때 아래 아무 것도 안 뜨면 … 다음 교시나 급한 일을»):
+     교시 칩만 숨기고, 카드의 «다음 · ○교시» 줄은 낮은 창에서도 보이고, 아래에 급한 할 일 3개(마감 지남 먼저) */
+  html.dw-compact #dw-day { display:none; }
+  html.dw-compact.dw-short .dw-after { display:block; margin-top:var(--space-1); }
+  .dw-urgent-h { margin:var(--space-1) 0; padding:var(--space-1) 2px; font-size:11px; font-weight:700; color:#b5690b; display:flex; align-items:center; gap:var(--space-1); }
+  .dw-more { padding:0 2px var(--space-1); font-size:11px; color:#8a7f6a; }
   @keyframes dw-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
   @keyframes dw-fade { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion: reduce) { .dw-card, .dw-todo-list { animation:none; } .dw-bar i, .dw-fold, #dw-todos .pip-todo.gone { transition:none; } }
@@ -3381,8 +3385,19 @@ function deskTodoRow_(t) {
       <span class="pip-todo-t">${t.over ? `<span class="dw-over-d" title="마감 지남">⚠${od ? ` ${od}` : ''}</span>` : ''}${waitHtml}${t.daily ? '<span class="pip-daily" title="매일">↻</span>' : ''}${t.start ? `<span class="pip-todo-time">${t.start}</span>` : ''}${escapeHtml(t.title)}</span>
     </div>`;
 }
+// 간단히 보기: 접기 없이 급한 일 3개만(widgetItems 가 이미 «마감 지남 → 오늘» 순서), 나머지는 «외 N개»
+const DESK_COMPACT_TODOS = 3;
+function deskCompactTodoHtml_(list) {
+  const overN = list.filter(t => t.over).length;
+  const shown = list.slice(0, DESK_COMPACT_TODOS);
+  const more = list.length - shown.length;
+  return `<div class="dw-urgent-h">${overN ? '급한 일' : '오늘 할 일'}${overN ? `<span class="dw-over-n">⚠ 마감 지남 ${overN}</span>` : ''}</div>`
+    + shown.map(deskTodoRow_).join('')
+    + (more > 0 ? `<div class="dw-more">외 ${more}개 · 전체 보기에서</div>` : '');
+}
 function deskTodoHtml_(list) {
   if (!list.length) return '';
+  if (pipCompact) return deskCompactTodoHtml_(list);
   const overN = list.filter(t => t.over).length;
   const head = `<button type="button" class="dw-todo-h" aria-expanded="${!deskTodoFold}" title="${deskTodoFold ? '펼치기' : '접기'}">`
     + `<span class="dw-fold" aria-hidden="true">▾</span>${list.length > overN ? `오늘 할 일 ${list.length - overN}` : '할 일'}`
