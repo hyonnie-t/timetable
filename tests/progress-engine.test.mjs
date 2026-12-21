@@ -239,6 +239,13 @@ describe('다음 수업·남은 차시', () => {
     assert.equal(E.remainingUntil(d, K, '2026-10-26', '2026-11-02', false), 3);
     assert.equal(E.remainingUntil(d, K, '2026-11-10', '2026-11-02', true), 0);
   });
+
+  test('그날까지 남은 수업의 마지막 날짜 — 첫날 포함/제외, 없으면 null', () => {
+    const d = base();
+    assert.equal(E.lastLessonUntil(d, K, '2026-10-26', '2026-11-02', true), '2026-11-02');
+    assert.equal(E.lastLessonUntil(d, K, '2026-10-26', '2026-11-02', false), '2026-10-28');
+    assert.equal(E.lastLessonUntil(d, K, '2026-11-10', '2026-11-02', true), null);
+  });
 });
 
 describe('자체 점검', () => {
