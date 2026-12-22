@@ -491,12 +491,21 @@ function textSig_(t) {
 
 // 화면 코드가 여러 파일이라 app.js 하나만 보면 나머지가 바뀐 걸 못 알아챈다 → 모두 합쳐서 서명한다
 // (app.js 만 꼭 있어야 하고, 나머지는 없거나 못 받아도 넘어간다)
-const CODE_FILES = ['app.js', 'planner.js', 'planner-cal.js', 'engine/progress-engine.js', 'engine/task-engine.js', 'engine/desk-pet.js'];
+// css·html만 바꾼 배포도 켜 둔 창(홈 화면 앱·위젯)이 알아채도록 화면이 읽는 우리 파일을 모두 넣는다(2026-12-21).
+// 새 파일을 index.html·import 로 읽게 하면 여기에도 더한다 — tests/code-files.test.mjs 가 빠진 파일을 찾는다.
+const CODE_FILES = [
+  'app.js', 'planner.js', 'planner-cal.js', 'engine/progress-engine.js', 'engine/task-engine.js', 'engine/desk-pet.js',
+  'index.html', 'style.css', 'planner.css', 'firebase.js', 'install.js',
+  'icons/lucian/runtime.js', 'icons/lucian/refresh.js', 'icons/lucian/calendar.js', 'icons/lucian/list.js',
+  'icons/lucian/flag.js', 'icons/lucian/clock.js', 'icons/lucian/plus.js',
+];
 
 async function fetchCodeSig_(fresh) {
   const texts = await Promise.all(CODE_FILES.map(async (f, i) => {
     try {
-      const res = await fetch(f, fresh ? { cache: 'no-store' } : undefined);
+      // 페이지는 index.html 을 '/timetable/?tab=..' 같은 다른 주소로 받아서 브라우저 캐시본이 따로 논다
+      // → 캐시본 비교에 쓰면 옛 사본 때문에 헛 새로고침이 날 수 있어 html 은 늘 서버 최신본으로 받는다
+      const res = await fetch(f, (fresh || f.endsWith('.html')) ? { cache: 'no-store' } : undefined);
       if (res.ok) return await res.text();
     } catch (e) { if (i === 0) throw e; }
     if (i === 0) throw new Error('app.js 를 받지 못했습니다');
@@ -517,7 +526,7 @@ function reloadForUpdate_() {
   location.reload();
 }
 
-// 시작 직후에는 코드 5개(약 330KB)를 또 받지 않는다 — 폰 회선을 화면 데이터와 나눠 쓰면 느려진다.
+// 시작 직후에는 화면 파일 전부(약 550KB)를 또 받지 않는다 — 폰 회선을 화면 데이터와 나눠 쓰면 느려진다.
 // 첫 화면이 그려진 뒤 5초 지나서 확인한다.
 let firstRenderAt_ = 0;
 function scheduleFirstCodeCheck_() {
