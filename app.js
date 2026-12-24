@@ -2946,6 +2946,10 @@ const PIP_CSS = `
   .pip-todo-chk { flex:0 0 16px; width:16px; height:16px; margin-top:1px; border:1.5px solid #bbb; border-radius:50%; background:#fff; cursor:pointer; padding:0; }
   .pip-todo-chk:hover { border-color:#2d6a4f; background:#e8f5ee; }
   .pip-todo-t { flex:1 1 auto; min-width:0; }
+  /* 지우기 ✕ — ✓와 헷갈려 누르지 않게 줄 오른쪽 끝. 줄 높이는 그대로 두려고 위아래를 당긴다 */
+  .pip-todo-del { flex:0 0 24px; width:24px; height:24px; margin:-3px -4px -3px 0; padding:0; border:none; border-radius:6px; background:none; color:#756f64; font-size:12px; line-height:24px; cursor:pointer; transition:color .15s ease, background .15s ease; }
+  .pip-todo-del:hover { color:#b3261e; background:#fdecea; }
+  .pip-todo-del:focus-visible { outline:2px solid #2d6a4f; outline-offset:-2px; }
   .pip-todo-time { font-family:'Space Mono', monospace; font-size:10px; color:#999; margin-right:4px; }
   .pip-badge { padding:1px 8px; border-radius:5px; background:#fdf0e3; color:#e07c24; font-size:10px; font-weight:600; }
   .pip-todo-chk.daily { border-style:dashed; }
@@ -3033,6 +3037,32 @@ function pipRowsHtml(items = [], used = new Set()) {
   }).join('');
 }
 
+// 할 일 줄 오른쪽 끝 ✕ (작은 창·바탕화면 위젯 같이 씀, 2026-12-24 효니 «위젯에서 바로 지우기만 없고 체크만 가능해서 불편함»)
+function pipDelBtn(t) {
+  const tip = t.daily ? '지우기 (매일 하는 일 전체)' : '지우기';
+  return `<button type="button" class="pip-todo-del" data-id="${escapeHtml(t.id)}" aria-label="${tip}: ${escapeHtml(t.title)}" title="${tip}">✕</button>`;
+}
+// 더블클릭의 두 번째 클릭이 위로 올라온 다음 줄의 ✕에 맞아 그 일까지 지우지 않게, ✕ 뒤 0.5초는 다른 ✕를 받지 않는다
+let pipDelAt = 0;
+function pipDelReady() {
+  const now = Date.now();
+  if (now - pipDelAt < 500) return false;
+  pipDelAt = now;
+  return true;
+}
+// ✕ → 저장된 뒤에만 «지웠어요 · 되돌리기»(8초)를 띄운다. 지웠으면 true
+// 안내 줄이 떠 있는 동안 또 지우면 묶어서 «N개 지웠어요»로 바꾸고, 되돌리기 한 번에 모두 되살린다
+let pipDeleted = { until: 0, list: [] };
+async function pipDelete(id) {
+  const r = await planner?.deleteTask?.(id);
+  if (!r) return false;
+  const list = Date.now() < pipDeleted.until ? [...pipDeleted.list, r] : [r];
+  const text = list.length > 1 ? `${list.length}개 지웠어요` : `“${r.title.length > 14 ? r.title.slice(0, 14) + '…' : r.title}” 지웠어요`;
+  pipMessage(text, async () => { pipDeleted = { until: 0, list: [] }; for (const x of list) await x.undo(); });
+  pipDeleted = { until: Date.now() + 8000, list };
+  return true;
+}
+
 // 관리자만: 오늘 고른 할 일 (간단히 보기에서는 앞의 3개만)
 // 기다림(⏳ 남 기다림 / 🚧 막힘)은 제목 앞 작은 표시만 — ✓ 동작은 그대로 (목록과 같은 말을 툴팁에, 2026-11-15)
 function pipTodoRow(t) {
@@ -3043,6 +3073,7 @@ function pipTodoRow(t) {
     <div class="pip-todo">
       <button type="button" class="pip-todo-chk${t.daily ? ' daily' : ''}" data-id="${escapeHtml(t.id)}" aria-label="${escapeHtml(tip)}" title="${escapeHtml(tip)}"></button>
       <span class="pip-todo-t">${waitHtml}${t.daily ? '<span class="pip-daily" title="매일">↻</span>' : ''}${t.start ? `<span class="pip-todo-time">${t.start}</span>` : ''}${escapeHtml(t.title)}</span>
+      ${pipDelBtn(t)}
     </div>`;
 }
 
@@ -3088,6 +3119,7 @@ function renderPipWidget() {
 // 미니창 아래 안내 줄 — undo 가 있으면 «되돌리기» 버튼을 붙이고 8초 뒤 사라진다
 let pipMsgTimer = null;
 function pipMessage(text, undo) {
+  pipDeleted.until = 0;   // 다른 안내가 뜨면 지우기 묶음은 거기서 끝
   const el = pipWindow?.document.getElementById('pip-msg');
   if (!el) return;
   el.innerHTML = `<span></span>${undo ? '<button type="button">되돌리기</button>' : ''}`;
@@ -3148,6 +3180,8 @@ function mountPipWidget_(win, host) {
   clearInterval(pipRefreshTimer);
   pipRefreshTimer = setInterval(renderPipWidget, 30000);
   doc.getElementById('pip-body').addEventListener('click', e => {
+    const del = e.target.closest('.pip-todo-del');
+    if (del) { if (pipDelReady()) pipDelete(del.dataset.id); return; }
     const chk = e.target.closest('.pip-todo-chk');
     if (!chk) return;
     const done = planner?.completeTask?.(chk.dataset.id, { silent: true });
@@ -3392,6 +3426,7 @@ function deskTodoRow_(t) {
     <div class="pip-todo${t.over ? ' over' : ''}">
       <button type="button" class="pip-todo-chk${t.daily ? ' daily' : ''}" data-id="${escapeHtml(t.id)}" aria-label="${escapeHtml(tip)}: ${escapeHtml(t.title)}" title="${escapeHtml(tip)}"></button>
       <span class="pip-todo-t">${t.over ? `<span class="dw-over-d" title="마감 지남">⚠${od ? ` ${od}` : ''}</span>` : ''}${waitHtml}${t.daily ? '<span class="pip-daily" title="매일">↻</span>' : ''}${t.start ? `<span class="pip-todo-time">${t.start}</span>` : ''}${escapeHtml(t.title)}</span>
+      ${pipDelBtn(t)}
     </div>`;
 }
 // 간단히 보기: 접기 없이 급한 일 3개만(widgetItems 가 이미 «마감 지남 → 오늘» 순서), 나머지는 «외 N개»
@@ -3573,13 +3608,16 @@ function mountDeskWidget_(host) {
       renderDeskWidget_();
       return;
     }
-    const chk = e.target.closest('.pip-todo-chk');
+    const del = e.target.closest('.pip-todo-del');
+    const chk = del || e.target.closest('.pip-todo-chk');
     if (!chk) return;
     const row = chk.closest('.pip-todo');
     if (row?.classList.contains('gone')) return;   // 사라지는 중에 또 누름
+    if (del && !pipDelReady()) return;
     row?.classList.add('gone');
     // 줄이 살짝 밀려 사라진 뒤 끝낸다(누른 줄이 무엇이었는지 보이게). 실패하면 줄을 되돌린다
-    setTimeout(() => {
+    setTimeout(async () => {
+      if (del) { if (!await pipDelete(del.dataset.id)) row?.classList.remove('gone'); return; }
       const done = planner?.completeTask?.(chk.dataset.id, { silent: true });
       if (done) pipMessage(`“${done.title.length > 14 ? done.title.slice(0, 14) + '…' : done.title}” ${done.label}`, done.undo);
       else row?.classList.remove('gone');

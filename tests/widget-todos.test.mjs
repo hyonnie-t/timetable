@@ -106,3 +106,20 @@ test('창 제목 길이: 가장 긴 값을 넣어도 1024자 안', () => {
   const title = `오늘 시간표 ·pet=${JSON.stringify(r)}`;
   assert.ok(title.length < 1024, `제목 ${title.length}자`);
 });
+
+test('위젯 ✕(지우기) → 목록에서 빠지고 dn 은 그대로, 되돌리면 처음과 같다(반복·수업 준비 되살림은 roundtrip 시험)', () => {
+  for (const id of ['a', 'b', 'c', 'h']) {
+    const p0 = plannerOf(...SAMPLE());
+    const ids = T.widgetTodoItems(T.listTasks(p0), TODAY).map(i => i.id);
+    const { patch, undo } = T.planDeleteTask(get(p0, id), p0);
+    T.assertPlannerPatch(patch);
+    T.assertPlannerPatch(undo);
+    const p1 = applyPatch(p0, patch);
+    assert.deepEqual(T.widgetTodoItems(T.listTasks(p1), TODAY).map(i => i.id), ids.filter(x => x !== id));
+    assert.equal(T.doneTodayCount(T.listTasks(p1), TODAY), T.doneTodayCount(T.listTasks(p0), TODAY));
+    const p2 = applyPatch(p1, undo);
+    // 같은 순위끼리의 순서는 저장소 키 순서를 따른다(실제 DB는 늘 키 순) — 메모리 객체는 되살린 키가 뒤로 가므로 모음만 견준다
+    assert.deepEqual(T.widgetTodoItems(T.listTasks(p2), TODAY).map(i => i.id).sort(), [...ids].sort());
+    assert.deepEqual(T.listTasks(p2).find(t => t.id === id), T.listTasks(p0).find(t => t.id === id));
+  }
+});
