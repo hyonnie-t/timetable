@@ -125,7 +125,7 @@
 
 .pl-ul { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; }
 
-/* 카드 — 왼쪽 줄 색이 영역을 알려 준다 */
+/* 카드 — 왼쪽 줄 색이 영역을 알려 준다. «오늘» 묶음도 같다(2026-12-25: 초록 하나로 덮던 줄을 뺌 — 제목이 이미 초록) */
 .pl-row {
   --rail: var(--border);
   display: flex; align-items: flex-start; gap: var(--space-2);
@@ -143,7 +143,6 @@
 .pl-r-투자 { --rail: #8a8a8a; }
 .pl-r-기타 { --rail: #5aa57c; }
 .pl-row.pl-over { background: #fffafa; border-color: #f0c9c9; border-left-color: var(--danger); }
-.pl-sec-today .pl-row { border-left-color: var(--accent); }
 .pl-row.pl-done .pl-title { text-decoration: line-through; color: var(--text3); }
 .pl-row.pl-dragging { box-shadow: 0 8px 22px rgba(0,0,0,.22); transform: scale(1.015); z-index: 5; position: relative; opacity: .96; }
 
