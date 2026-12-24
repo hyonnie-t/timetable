@@ -1525,6 +1525,20 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     });
   }
 
+  // 작은 창·바탕화면 위젯의 ✕ — 고치기 창 «지우기»와 같은 planDeleteTask(반복 건은 그 날짜만 건너뜀, 수업 준비는 다시 안 만듦).
+  // 저장이 되면 { title, undo }, 이미 없거나 저장 실패면 null (2026-12-24)
+  const deleting = new Set();
+  async function deleteTask(id) {
+    const t = byId(id);
+    if (!t || deleting.has(id)) return null;
+    deleting.add(id);
+    try {
+      let r;
+      const saved = await run(() => { r = T.planDeleteTask(t, store); return r.patch; }, 'delete');
+      return saved ? { title: t.title, undo: () => run(() => r.undo, 'undo') } : null;
+    } finally { deleting.delete(id); }
+  }
+
   // 미니창·달력 블록의 완료 버튼 — 매일 하는 일은 «오늘 몫 끝»(끝낸 게 아니다), 나머지는 완료
   // silent 면 이 창의 되돌리기 줄은 띄우지 않고, 호출한 쪽(미니창)이 쓸 { title, label, undo } 를 돌려 준다
   function completeTask(id, { silent = false } = {}) {
@@ -1577,6 +1591,8 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     addByText,
     // 미니창의 동그라미 — 매일 하는 일은 «오늘 몫 끝»(끝낸 게 아니다), 나머지는 완료
     completeTask,
+    // 미니창·위젯의 ✕ (되돌리기는 돌려준 undo)
+    deleteTask,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     isLoaded() { return loaded; },
     // history26 대시보드 «✏️» → ?tab=tasks&task=ID : 그 할 일(끝낸 일·보관도) 고치기 창을 연다. 없으면 false
