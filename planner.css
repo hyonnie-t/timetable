@@ -294,6 +294,8 @@
 .pl-skip { font-size: 13px; }
 
 .pl-review .pl-row { align-items: flex-start; }
+#pl-modal-done .pl-done-title { margin: 0 0 var(--space-2); font-size: 18px; font-weight: 700; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+#pl-modal-done .modal-footer button { min-height: 48px; }   /* 폰 위젯에서 오는 창이라 크게 */
 #pl-modal-review .modal-body { overflow-x: hidden; }   /* 정리 창 아래에 가로 스크롤 막대가 뜨던 것(내용은 넘치지 않음) */
 .pl-rv-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); align-items: center; }
 .pl-rv-postpone { display: inline-flex; gap: var(--space-2); align-items: center; }
