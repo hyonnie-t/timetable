@@ -602,8 +602,9 @@ async function startPlanner_() {
     // 실패하면 닫지 않고 입력칸에 글을 남겨 둔다. 로그인 전이면 로그인 화면이 뜨고, 로그인하면 이어서 저장한다.
     const delId = START_PARAMS.get('del'), inbox = START_PARAMS.get('close') === '1', inboxRef = START_PARAMS.get('ref') || '';
     const addNote = START_PARAMS.get('note');   // 브리핑 «무슨 일이에요?» 설명 → 할 일 메모
-    if (currentTab === 'tasks' && (taskId || addText || delId)) {
-      const keys = ['task', 'add', 'save', 'area', 'due', 'del', 'close', 'ref', 'note'];
+    const doneId = START_PARAMS.get('done');   // 아이폰 위젯의 동그라미 → 그 할 일을 바로 완료 (2026-12-25)
+    if (currentTab === 'tasks' && (taskId || addText || delId || doneId)) {
+      const keys = ['task', 'add', 'save', 'area', 'due', 'del', 'done', 'close', 'ref', 'note'];
       dropStartParams_(...keys);   // 새로고침해도 다시 저장되지 않게 먼저 지운다
       keys.forEach(k => START_PARAMS.delete(k));
       const reply = (res) => {
@@ -613,6 +614,11 @@ async function startPlanner_() {
       };
       const after = async () => {
         if (taskId && !planner.openById(taskId)) showToast('그 할 일을 찾지 못했어요 (지워졌을 수 있어요)', true);
+        if (doneId && planner.completeById) {
+          const res = planner.completeById(doneId);
+          if (res.status === 'gone') showToast('그 할 일을 찾지 못했어요 (지워졌을 수 있어요)', true);
+          else if (res.status === 'kept') showToast('이미 끝낸 할 일이에요');
+        }
         if (delId && planner.removeById) {
           const res = await planner.removeById(delId);
           if (res.status === 'gone') showToast('이미 지워진 할 일이에요');

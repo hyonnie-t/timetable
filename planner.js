@@ -1563,6 +1563,15 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     };
   }
 
+  // 아이폰 위젯의 동그라미 → ?tab=tasks&done=ID : 목록의 동그라미와 같은 완료(매일 일은 «오늘 몫 끝»)에 되돌리기 줄을 띄운다.
+  // 위젯 자료는 하루 한 번이라 이미 끝낸 일이 또 눌릴 수 있다 — 끝낸 일·오늘 몫 끝낸 일·보관한 일은 건드리지 않는다 (2026-12-25)
+  function completeById(id) {
+    const t = tasks().find(x => x.id === id);
+    if (!t) return { status: 'gone' };
+    if (t.status !== 'open' || !completeTask(id)) return { status: 'kept', title: t.title };
+    return { status: 'done', title: t.title };
+  }
+
   return {
     // 할 일 탭이 보일 때마다 app.js 가 부른다
     render() {
@@ -1591,6 +1600,8 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     addByText,
     // 미니창의 동그라미 — 매일 하는 일은 «오늘 몫 끝»(끝낸 게 아니다), 나머지는 완료
     completeTask,
+    // 아이폰 위젯의 동그라미 (?done=ID)
+    completeById,
     // 미니창·위젯의 ✕ (되돌리기는 돌려준 undo)
     deleteTask,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
