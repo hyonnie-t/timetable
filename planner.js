@@ -135,6 +135,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
   let addArea = store_('plannerAddArea') || '수업';
   let undo = null;               // { id, timer }
   let reviewDismissed = false;   // 이번 화면(새로고침 전)에서 "나중에"를 누름
+  let reviewHeldOn = '';   // 아이폰 위젯에서 온 날 — 그날은 새로고침 전까지 정리 창을 접어 둔다 (자동으로 다시 그려도 안 뜨게)
   let searchQ = '';              // 할 일 검색어 (저장하지 않는다)
   let materializedOn = '';
   let prepOn = '';
@@ -964,7 +965,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
   }
   function closeModal(id) { document.getElementById(id)?.remove(); }
   // Esc 는 맨 위 창 하나만 닫는다 (고치기·놓기 창 위에 상한 창이 겹쳐 뜨므로)
-  const ESC_MODALS = ['pl-modal-edit', 'pl-modal-cap', 'pl-modal-place', 'pl-modal-rules', 'pl-modal-bulk'];
+  const ESC_MODALS = ['pl-modal-edit', 'pl-modal-cap', 'pl-modal-place', 'pl-modal-rules', 'pl-modal-bulk', 'pl-modal-done'];
   const onKey = e => {
     if (e.key !== 'Escape') return;
     const open = [...document.querySelectorAll('.modal-overlay')].filter(o => ESC_MODALS.includes(o.id));
@@ -1452,7 +1453,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       return;
     }
     if (existing) { existing.querySelector('.modal-body').innerHTML = reviewBody(list, today); return; }
-    if (reviewDismissed || document.querySelector('#pl-modal-edit, #pl-modal-cap, #pl-modal-place')) return;
+    if (reviewDismissed || reviewHeldOn === today || document.querySelector('#pl-modal-edit, #pl-modal-cap, #pl-modal-place, #pl-modal-done')) return;
     if (document.getElementById('tab-tasks')?.style.display === 'none') return;   // 할 일 탭이 아닐 땐 띄우지 않는다
     // "나중에"는 횟수 제한 없이 언제나 보인다 (누른 횟수는 이번 화면을 다시 띄울지 정하는 데만 쓴다)
     const ov = openModal('pl-modal-review', `
@@ -1563,13 +1564,34 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     };
   }
 
-  // 아이폰 위젯의 동그라미 → ?tab=tasks&done=ID : 목록의 동그라미와 같은 완료(매일 일은 «오늘 몫 끝»)에 되돌리기 줄을 띄운다.
-  // 위젯 자료는 하루 한 번이라 이미 끝낸 일이 또 눌릴 수 있다 — 끝낸 일·오늘 몫 끝낸 일·보관한 일은 건드리지 않는다 (2026-12-25)
-  function completeById(id) {
-    const t = tasks().find(x => x.id === id);
-    if (!t) return { status: 'gone' };
-    if (t.status !== 'open' || !completeTask(id)) return { status: 'kept', title: t.title };
-    return { status: 'done', title: t.title };
+  // 아이폰 위젯의 동그라미 → ?tab=tasks&done=ID : 그 할 일 제목을 크게 보여 주고 «완료»를 눌러야 끝낸다.
+  // 바로 완료하면 목록에서 사라져 무엇이 끝났는지 헷갈렸다 (2026-12-25, 효니 말 «오히려 헷갈릴 거 같은데» → «그게 나을듯»)
+  // 위젯 자료는 하루 한 번이라 이미 끝낸 일이 또 눌릴 수 있다 — 그때는 «이미 완료했어요»만 보여 주고 건드리지 않는다
+  function confirmDoneById(id) {
+    const find = () => tasks().find(x => x.id === id);
+    const isDone = t => t.status !== 'open' || (T.isDailyTask(t) && t.dailyDone === todayStr());
+    const t = find();
+    if (!t) return false;
+    // 마감 지난 일 정리 창과 겹치면 무엇을 누르는지 헷갈린다 — 위젯에서 온 이번엔 접어 두고, 앱을 다시 열거나 새로고침하면 뜬다
+    reviewHeldOn = todayStr();
+    closeModal('pl-modal-review');
+    const daily = T.isDailyTask(t), done = isDone(t), kept = t.status === 'archived';
+    const hint = done ? '위젯에는 다음 자료가 올라갈 때까지 남아 있어요.' : daily ? '매일 하는 일이라 내일 다시 떠요.' : t.due ? `마감 ${fmtMD(t.due)}` : '';
+    const ov = openModal('pl-modal-done', `
+      <div class="modal-header"><h2>${kept ? '보관한 할 일이에요' : done ? '이미 완료했어요' : daily ? '오늘 몫을 끝낼까요?' : '이 할 일을 완료할까요?'}</h2><button class="modal-close" data-close aria-label="닫기">✕</button></div>
+      <div class="modal-body">
+        <p class="pl-done-title">${esc(t.title)}</p>
+        <p class="modal-hint"><span class="pl-area pl-a-${esc(t.area)}">${esc(t.area)}</span> ${esc(hint)}</p>
+      </div>
+      <div class="modal-footer">${done ? '<button class="btn-primary" data-close>닫기</button>' : `<button class="btn-secondary" data-close>아직이에요</button><button class="btn-primary" data-done>${daily ? '오늘 몫 끝' : '완료'}</button>`}</div>`);
+    ov.addEventListener('click', e => {
+      if (!e.target.closest('[data-done]')) return;
+      closeModal('pl-modal-done');
+      const cur = find();   // 창을 띄워 둔 사이 다른 기기에서 끝내거나 지웠을 수 있다
+      if (!cur) toast('그 할 일을 찾지 못했어요 (지워졌을 수 있어요)', true);
+      else if (isDone(cur) || !completeTask(id)) toast('이미 끝낸 할 일이에요');
+    });
+    return true;
   }
 
   return {
@@ -1601,7 +1623,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
     // 미니창의 동그라미 — 매일 하는 일은 «오늘 몫 끝»(끝낸 게 아니다), 나머지는 완료
     completeTask,
     // 아이폰 위젯의 동그라미 (?done=ID)
-    completeById,
+    confirmDoneById,
     // 미니창·위젯의 ✕ (되돌리기는 돌려준 undo)
     deleteTask,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
@@ -1624,7 +1646,7 @@ export function createPlanner({ uid, demo = false, getSchoolData = () => null, g
       if (unsub) unsub();
       document.removeEventListener('keydown', onKey);
       hideUndo();
-      ['pl-modal-edit', 'pl-modal-cap', 'pl-modal-place', 'pl-modal-review', 'pl-modal-rules'].forEach(closeModal);
+      ['pl-modal-edit', 'pl-modal-cap', 'pl-modal-place', 'pl-modal-review', 'pl-modal-rules', 'pl-modal-done'].forEach(closeModal);
       if (root()) root().innerHTML = '';
     },
   };
