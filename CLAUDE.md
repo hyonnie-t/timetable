@@ -3,14 +3,6 @@
 효니의 시간표·할 일 달력 앱. PWA(`manifest.json`, `service-worker.js`), 데이터는 `firebase.js`(Firebase)에 둔다. 수업 웹앱이 아니라서 history26 백엔드와 무관하다.
 배포: GitHub Pages (`.github` 워크플로, `.nojekyll`).
 
-## 코드 주인 (실험, 2026-11-11 ~ 2026-11-25)
-This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
-
-- 위 문장은 Anthropic «Prompting Claude Fable 5.2» 안내의 «Say who owns the code» 절에서 가져왔다. 효니가 Fable로 2주 시험한다.
-- 대가를 줄이는 장치: 마지막 보고에는 요약 대신 바뀐 파일과 바뀐 동작을 작은 것까지 모두 적고, 시키지 않은 변경은 따로 «시키지 않은 변경» 목록으로 표시한다.
-- history26 대시보드·아침 브리핑·위젯 ps1이 쓰는 파일 경로·export 이름·주소 규칙·창 제목은 아래 규칙대로 같이 고치거나 그대로 둔다.
-- 2026-11-25에 판정한다: 시키지 않은 변경 수, 기존 동작이 바뀐 일, 코드가 실제로 깔끔해졌는지. 결과는 `클로드작업\효니위키\도구\결정-기록.md`에 남긴다.
-
 ## 구조
 - `index.html` / `app.js` / `style.css` 시간표, `planner.js`·`planner-cal.js`·`planner.css` 할 일 달력(끌어놓기·늘이기)
 - `engine/` 계산 로직, `tests/` 테스트(`package.json`의 스크립트로 실행), `demo/` 시연용, `icons/`·`images/`
@@ -19,6 +11,7 @@ This codebase is yours: what it's for and how it's built are your call, and you'
 ## 규칙
 - 고치기 전에 `git fetch` 후 `origin/main`에서 임시 worktree(`git worktree add <임시폴더> -b <브랜치> origin/main`)를 만들어 작업한다. 여러 세션이 이 폴더를 같이 쓰므로 공용 폴더는 `main`으로 둔다(2026-11-08).
 - 작업은 기능 브랜치 → PR → 병합 흐름이다(`feature/…`, `fix/…`). `main`에 직접 푸시하지 않는다.
+- 마지막 보고와 PR 본문에는 바뀐 파일과 바뀐 동작을 작은 것까지 적고, 시키지 않은 변경은 따로 «시키지 않은 변경» 목록으로 표시한다(없으면 «없음»). 2026-12-26 «코드 주인» 실험을 끝내며 이 줄만 남김(출처: 효니 말 «그래», Claude 추천).
 - 포인터 이벤트 관련 수정(끌기)은 포인터 캡처 위치를 확인한다(날짜 없음 끌기가 한 칸씩만 움직이던 문제 이력).
 - 서비스 워커 캐시를 바꾸면 버전을 올려 옛 캐시가 남지 않게 한다. Firebase 설정값은 새로 적지 않는다.
 - 수정 뒤 `demo/`와 배포 주소를 내장 브라우저로 직접 열어 확인한다. 테스트는 `tests/`를 먼저 돌린다.
