@@ -514,7 +514,18 @@ async function fetchCodeSig_(fresh) {
   return textSig_(texts.join('\u0000'));
 }
 
-function reloadForUpdate_() {
+// 배포 주소는 파일마다 max-age=600 이라 location.reload()만 하면 브라우저가 옛 js·css를 최대 10분 더 쓴다.
+// 다시 불러오기 전에 파일마다 서버에 바뀌었는지 물어(no-cache) 브라우저 저장본을 새것으로 바꿔 둔다.
+// 안 바뀐 파일은 304라 다시 받지 않는다. html은 location.reload()가 스스로 확인한다.
+// 느리거나 못 받아도 최대 5초만 기다리고 넘어간다(오류를 던지지 않음).
+async function refreshCodeCache_() {
+  const all = CODE_FILES.filter(f => !f.endsWith('.html')).map(async f => {
+    try { await (await fetch(f, { cache: 'no-cache' })).arrayBuffer(); } catch (e) { /* 못 받은 파일은 있던 것을 쓴다 */ }
+  });
+  await Promise.race([Promise.all(all), new Promise(r => setTimeout(r, 5000))]);
+}
+
+async function reloadForUpdate_() {
   // 새로고침해도 같은 상태가 이어질 때 무한 반복하지 않게 60초에 한 번만
   try {
     const last = Number(sessionStorage.getItem('ttCodeReloadAt') || 0);
@@ -522,6 +533,11 @@ function reloadForUpdate_() {
     if (isEditingNow()) return; // 입력 중이면 이번엔 건너뛰고 다음 확인 때
     sessionStorage.setItem('ttCodeReloadAt', String(Date.now()));
   } catch (e) { /* 저장소 막힌 환경이면 그냥 진행 */ }
+  await refreshCodeCache_();
+  if (isEditingNow()) { // 받는 사이에 입력을 시작했으면 지우지 않고 다음 확인 때
+    try { sessionStorage.removeItem('ttCodeReloadAt'); } catch (e) { /* 저장소 막힌 환경 */ }
+    return;
+  }
   console.info('새 버전을 받아 새로고침합니다');
   location.reload();
 }
@@ -3684,7 +3700,8 @@ function showToast(msg, isErr = false) {
 
 // ============================================================
 // 새로고침 버튼 (홈 화면 앱은 주소창·당겨서 새로고침이 없다)
-// 온라인일 때만: 서비스워커 update()(최대 3초) → 이 앱 접두어(tt-) Cache Storage 삭제 → reload.
+// 온라인일 때만: 서비스워커 update()(최대 3초) → 이 앱 접두어(tt-) Cache Storage 삭제
+// → 브라우저가 저장해 둔 js·css를 최신으로(refreshCodeCache_, 최대 5초) → reload.
 // 로그인 정보(IndexedDB)·localStorage는 건드리지 않는다.
 // ============================================================
 let hardRefreshing = false;
@@ -3717,6 +3734,7 @@ async function doHardRefresh_() {
       await Promise.all(keys.filter(k => k.startsWith('tt-') && !k.startsWith('tt-lib-')).map(k => caches.delete(k)));
     }
   } catch (e) { /* 캐시가 막힌 환경이면 그냥 다시 불러온다 */ }
+  await refreshCodeCache_();
   location.reload();
 }
 
