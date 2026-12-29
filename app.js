@@ -766,16 +766,20 @@ function renderToday() {
   `;
   el.appendChild(header);
 
-  // 자체 점검 — 진도가 틀릴 수 있는 데이터가 있으면 조용히 넘어가지 않고 맨 위에 띄운다
+  // 오늘 수업이 첫 화면에 보이게, 급하지 않은 칸(«참고»뿐인 진도 점검·남은 역사 수업)은 교시 목록 아래에 붙인다 (2026-12-29)
+  let below = '';
+
+  // 자체 점검 — 진도가 틀릴 수 있는 데이터가 있으면 조용히 넘어가지 않고 맨 위에 띄운다(확인 필요가 하나라도 있을 때)
   const issues = health();
   if (issues.length) {
     const errs = issues.filter(i => i.level === 'error').length;
-    el.innerHTML += `
+    const bar = `
       <div class="health-bar${errs ? ' health-error' : ''}" onclick="window.openDataDiag()">
         <span>⚠ 진도 점검: ${errs ? `확인 필요 ${errs}건` : ''}${errs && issues.length > errs ? ' · ' : ''}${issues.length > errs ? `참고 ${issues.length - errs}건` : ''}</span>
         <span class="health-first">${escapeHtml(issues[0].msg)}</span>
         <span class="health-more">자세히 →</span>
       </div>`;
+    if (errs) el.innerHTML += bar; else below += bar;
   }
   if (DEMO) el.innerHTML += `<div class="health-bar">데모 화면이에요. 바꾼 내용은 저장되지 않아요.</div>`;
 
@@ -819,18 +823,18 @@ function renderToday() {
           <div class="exam-dday-items">${itemsHtml}</div>
         </div>`;
     }).join('');
-    el.innerHTML += `
+    below = `
       <div class="exam-dday-card">
         <div class="exam-dday-title">남은 역사 수업 · 남은 수업 수 / 그날까지 가는 차시 / 여유 = 가장 빠듯한 반보다 더 할 수 있는 차시</div>
         ${rowsHtml}
-      </div>`;
+      </div>` + below;
   }
 
   const periodList = Object.keys(periods).map(Number).sort((a,b) => a-b);
   const hasAnyClass = periodList.some(p => schedule[p]?.class);
 
   if (!hasAnyClass && (dowIdx === 0 || dowIdx === 6)) {
-    el.innerHTML += `<div class="empty-day">오늘은 주말이에요 🎉</div>`;
+    el.innerHTML += `<div class="empty-day">오늘은 주말이에요 🎉</div>` + below;
     return;
   }
 
@@ -1011,6 +1015,7 @@ function renderToday() {
       : `<span>오늘만 바꾸려면 카드의 ⇅를 다른 카드로 끌어다 놓으세요</span>`;
   el.insertBefore(bar, list);
   el.appendChild(extraFormEl_(schedule, periods));
+  el.insertAdjacentHTML('beforeend', below);   // innerHTML += 는 위 요소를 다시 만들어 버려서 쓰지 않는다
   // (header는 위에서 innerHTML += 로 다시 만들어져 연결이 끊겨 있으므로 list 기준)
 }
 

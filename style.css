@@ -1416,14 +1416,13 @@ html { -webkit-text-size-adjust: 100%; }
   .period-card { padding: var(--space-2) var(--space-2); gap: var(--space-2); }
   .class-topic { flex-basis: 100%; }
 
-  /* 주차별: 첫 열 고정 + 가로 스크롤 */
+  /* 주차별: 월~금이 옆으로 밀지 않아도 한 화면에 (2026-12-29, 전에는 최소 420px라 금요일이 화면 밖) */
   .week-tabs { overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
   .week-tabs::-webkit-scrollbar { display: none; }
   .week-tab { white-space: nowrap; padding: var(--space-2) var(--space-3); font-size: 13px; }
-  .week-grid table { min-width: 420px; }
-  .week-grid td.period-col, .week-grid th:first-child {
-    position: sticky; left: 0; z-index: 1;
-  }
+  .week-grid table { min-width: 0; table-layout: fixed; }
+  .week-grid th:first-child { width: 24px; }
+  .week-grid td, .week-grid th { overflow-wrap: anywhere; }
 
   /* 모달은 하단 시트 */
   .modal { max-height: 92vh; padding-bottom: env(safe-area-inset-bottom); }
