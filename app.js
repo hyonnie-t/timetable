@@ -2881,6 +2881,7 @@ function showApp() {
 
   const pipBtn = document.getElementById('pip-btn');
   if (pipBtn && !('documentPictureInPicture' in window)) pipBtn.style.display = 'none';
+  if (pipBtn && userProfile?.role === 'admin') pipBtn.title = '바탕화면 위젯 켜기';
 
   // ?tab=weekly|progress|subject|settings → 그 탭으로 (한 번만. tasks 는 planner 가 준비된 뒤 startPlanner_ 가 처리)
   if (!startTabApplied) {
@@ -3220,7 +3221,39 @@ function mountPipWidget_(win, host) {
   });
 }
 
+// 효니(admin) 화면의 🗗 는 미니창 대신 바탕화면 위젯을 켠다 (2026-12-30, 효니 «그냥 pip 를 위젯단추로 바꿈 안 돼?»).
+// 웹 페이지는 PC 프로그램을 직접 못 켜므로, 창 제목을 잠깐 WIDGET_OPEN_TITLE 로 바꿔 늘 돌고 있는 시간표-위젯.ps1 에 알린다.
+//   닫혀 있으면 새로 열고, 숨겨졌거나 가려졌으면 앞으로 꺼낸다. 위젯 화면은 BroadcastChannel 로 «떠 있음»을 답한다(같은 브라우저 프로필).
+//   제목이 «오늘 시간표»로 시작하면 ps1 이 이 창을 위젯으로 잘못 잡으니 다른 말로 시작한다.
+const WIDGET_OPEN_TITLE = '시간표 위젯 열기';
+const widgetChannel = 'BroadcastChannel' in window ? new BroadcastChannel('timetable-widget') : null;
+let widgetOpenBusy = false;
+function openDeskWidget_() {
+  if (widgetOpenBusy) return;
+  widgetOpenBusy = true;
+  const oldTitle = document.title;
+  const startedAt = Date.now();
+  let timer = null;
+  const finish = (msg, isErr) => {
+    clearTimeout(timer);
+    widgetChannel?.removeEventListener('message', onHere);
+    // ps1 은 0.5초마다 제목을 읽는다 — 바로 답이 와도 1.5초는 띄워 둔다
+    setTimeout(() => { document.title = oldTitle; widgetOpenBusy = false; }, Math.max(0, 1500 - (Date.now() - startedAt)));
+    showToast(msg, isErr);
+  };
+  const onHere = e => {
+    if (e.data?.type !== 'here') return;
+    finish(e.data.reply ? '위젯이 이미 떠 있어요' : '위젯을 켰어요');
+  };
+  widgetChannel?.addEventListener('message', onHere);
+  document.title = WIDGET_OPEN_TITLE;
+  showToast('위젯을 여는 중이에요…');
+  widgetChannel?.postMessage({ type: 'ping' });
+  timer = setTimeout(() => finish('위젯이 안 떴으면 이 PC의 위젯 프로그램이 꺼져 있어요. PC를 다시 켜면 돌아와요', true), 20000);
+}
+
 window.openPipWidget = async function() {
+  if (userProfile?.role === 'admin') { openDeskWidget_(); return; }
   if (!('documentPictureInPicture' in window)) {
     showToast('이 브라우저는 미니창 기능을 지원하지 않아요', true);
     return;
@@ -3674,6 +3707,9 @@ if (WIDGET_MODE) {
   document.body.appendChild(host);
   mountDeskWidget_(document.getElementById('widget-pip'));
   fitWidget_();
+  // 앱의 🗗 단추에 «떠 있음»을 답한다 (openDeskWidget_)
+  widgetChannel?.addEventListener('message', e => { if (e.data?.type === 'ping') widgetChannel.postMessage({ type: 'here', reply: true }); });
+  widgetChannel?.postMessage({ type: 'here', reply: false });
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitWidget_, 120); });
   const loadedAt = Date.now();
