@@ -1394,7 +1394,8 @@ html { -webkit-text-size-adjust: 100%; }
   .tabs::-webkit-scrollbar { display: none; }
   .tab { padding: var(--space-2) var(--space-2) var(--space-2); font-size: 14px; white-space: nowrap; }
   .settings-tab-btn, .pip-tab-btn { padding: var(--space-2) var(--space-2); font-size: 18px; }
-  .pip-tab-btn { display: none; }  /* 모바일 브라우저는 미니창 미지원 */
+  /* 폰·태블릿은 미니창·위젯이 없어 숨긴다. PC에서 창만 좁힌 때(마우스)는 보인다 (2026-12-30) */
+  @media (pointer: coarse) { .pip-tab-btn { display: none; } }
   /* 탭이 가로로 넘쳐도 새로고침은 오른쪽 끝에 붙어 있게 */
   .refresh-tab-btn {
     position: sticky; right: 0; z-index: 2;
